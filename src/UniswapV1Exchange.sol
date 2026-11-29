@@ -13,7 +13,7 @@ contract UniswapV1Exchange {
     error UniswapV1Exchange__ReserveAmountIsZero(uint256 inputReserve, uint256 outputReserve);
     error UniswapV1Exchange__InsufficientTokensBought(uint256 tokensBought, uint256 minTokens);
     error UniswapV1Exchange__DeadlineIsPassed(uint256 _deadline, uint256 blockTimestamp);
-    error UniswapV1Exchange__SenderAddressShouldNotZero(address _sender);
+    error UniswapV1Exchange__SenderAddressIsZero(address _sender);
     error UniswapV1Exchange__RecipientAddressShouldNotZero(address _recipient);
     error UniswapV1Exchange__TokenTransferFailed(address recipient, uint256 tokensBought);
     error UniswapV1Exchange__EthSoldLimitExceed(uint256 maxEth, uint256 actualEthSold);
@@ -58,7 +58,7 @@ contract UniswapV1Exchange {
 
     modifier checkAddressIsNotZero(address _sender) {
         if (_sender == address(0)) {
-            revert UniswapV1Exchange__SenderAddressShouldNotZero(_sender);
+            revert UniswapV1Exchange__SenderAddressIsZero(_sender);
         }
         _;
     }
@@ -84,7 +84,7 @@ contract UniswapV1Exchange {
         address _sender,
         address _recipient
     )
-        private
+        internal
         checkDeadlineIsNotPassed(_deadline)
         checkAddressIsNotZero(_sender)
         checkAddressIsNotZero(_recipient)
@@ -183,7 +183,7 @@ contract UniswapV1Exchange {
     //Private & Internal - View & Pure Functions//
     //////////////////////////////////////////////
     function _getInputPrice(uint256 _inputAmount, uint256 _inputReserve, uint256 _outputReserve)
-        private
+        internal
         pure
         checkAmountIsNotZero(_inputAmount)
         checkReserveAmountIsNotZero(_inputReserve, _outputReserve)
@@ -196,15 +196,15 @@ contract UniswapV1Exchange {
     }
 
     function _getOutputPrice(uint256 _outputAmount, uint256 _inputReserve, uint256 _outputReserve)
-        private
+        internal
         pure
         checkAmountIsNotZero(_outputAmount)
         checkReserveAmountIsNotZero(_inputReserve, _outputReserve)
         returns (uint256)
     {
         uint256 numerator =
-            (_inputReserve * _outputAmount) * 1000;
-        uint256 denominator = (_outputReserve - _outputAmount) * 997;
+            (_inputReserve * _outputAmount) * FEES_PRECISION;
+        uint256 denominator = (_outputReserve - _outputAmount) * FEES;
 
         return ((numerator / denominator) + 1);
     }
