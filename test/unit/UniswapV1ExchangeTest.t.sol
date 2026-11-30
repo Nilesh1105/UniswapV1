@@ -4,8 +4,8 @@ pragma solidity ^0.8.20;
 
 import {Test, console} from "forge-std/Test.sol";
 import {ERC20Mock} from "@openzeppelin/contracts/mocks/token/ERC20Mock.sol";
-import {UniswapV1ExchangeHarness} from "./UniswapV1ExchangeHarness.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
+import {UniswapV1ExchangeHarness} from "./UniswapV1ExchangeHarness.sol";
 
 contract UniswapV1ExchangeTest is Test {
     UniswapV1ExchangeHarness public exchange;
@@ -13,10 +13,13 @@ contract UniswapV1ExchangeTest is Test {
     uint256 public ethReserve = 10 ether;
     uint256 public tokenReserve = 100 ether;
     address public alice = makeAddr("alice");
+    address public bob = makeAddr("bob");
 
     function setUp() public {
         token = new ERC20Mock();
         exchange = new UniswapV1ExchangeHarness(address(token));
+        vm.deal(address(exchange), ethReserve);
+        token.mint(address(exchange), tokenReserve);
     }
 
     ////////////////////////////////////////

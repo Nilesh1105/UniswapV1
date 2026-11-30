@@ -3,6 +3,7 @@
 pragma solidity ^0.8.20;
 
 import {ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {console} from "forge-std/Test.sol";
 
 contract UniswapV1Exchange {
     ////////////////////////////////////////
@@ -13,11 +14,12 @@ contract UniswapV1Exchange {
     error UniswapV1Exchange__ReserveAmountIsZero(uint256 inputReserve, uint256 outputReserve);
     error UniswapV1Exchange__InsufficientTokensBought(uint256 tokensBought, uint256 minTokens);
     error UniswapV1Exchange__DeadlineIsPassed(uint256 _deadline, uint256 blockTimestamp);
-    error UniswapV1Exchange__SenderAddressIsZero(address _sender);
+    error UniswapV1Exchange__SenderAddressIsZero();
     error UniswapV1Exchange__RecipientAddressShouldNotZero(address _recipient);
     error UniswapV1Exchange__TokenTransferFailed(address recipient, uint256 tokensBought);
     error UniswapV1Exchange__EthSoldLimitExceed(uint256 maxEth, uint256 actualEthSold);
     error UniswapV1Exchange__EthTransferFailed(address sender, uint256 ethAmount);
+    error UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve(uint256 ethSold, uint256 ethReserve);
 
     ////////////////////////////////////////
     //Events                              //
@@ -58,7 +60,7 @@ contract UniswapV1Exchange {
 
     modifier checkAddressIsNotZero(address _sender) {
         if (_sender == address(0)) {
-            revert UniswapV1Exchange__SenderAddressIsZero(_sender);
+            revert UniswapV1Exchange__SenderAddressIsZero();
         }
         _;
     }
@@ -91,6 +93,11 @@ contract UniswapV1Exchange {
         returns (uint256)
     {
         uint256 ethReserve = address(this).balance - _ethSold;
+
+        if (_ethSold >= ethReserve) {
+            revert UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve(_ethSold, ethReserve);
+        }
+
         uint256 tokensReserve = i_token.balanceOf(address(this));
         uint256 tokensBought = _getInputPrice(_ethSold, ethReserve, tokensReserve);
 
@@ -109,7 +116,7 @@ contract UniswapV1Exchange {
         return tokensBought;
     }
 
-    function _getEthToTokenOutput(
+    function _ethToTokenOutput(
         uint256 _maxEth,
         uint256 _tokensBought,
         uint256 _deadline,
@@ -168,7 +175,7 @@ contract UniswapV1Exchange {
     }
 
     function ethToTokenOutputSwap(uint256 _tokensBought, uint256 _deadline) external payable returns (uint256) {
-        return _getEthToTokenOutput(msg.value, _tokensBought, _deadline, msg.sender, msg.sender);
+        return _ethToTokenOutput(msg.value, _tokensBought, _deadline, msg.sender, msg.sender);
     }
 
     function ethToTokenOutputTransfer(uint256 _tokensBought, uint256 _deadline, address _recipient)
@@ -176,7 +183,7 @@ contract UniswapV1Exchange {
         payable
         returns (uint256)
     {
-        return _getEthToTokenOutput(msg.value, _tokensBought, _deadline, msg.sender, _recipient);
+        return _ethToTokenOutput(msg.value, _tokensBought, _deadline, msg.sender, _recipient);
     }
 
     //////////////////////////////////////////////
@@ -221,5 +228,13 @@ contract UniswapV1Exchange {
 
     function getTokenAddress() external view returns (address) {
         return address(i_token);
+    }
+
+    function getEthReserve() external view returns (uint256) {
+        return address(this).balance;
+    }
+
+    function getTokenReserve() external view returns (uint256) {
+        return i_token.balanceOf(address(this));
     }
 }
