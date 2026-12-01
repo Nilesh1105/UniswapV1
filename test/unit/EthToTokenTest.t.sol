@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 
 import {Test, console} from "forge-std/Test.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
-import {UniswapV1ExchangeTest} from "./UniswapV1ExchangeTest.t.sol";
+import {UniswapV1ExchangeTest, RejectEth} from "./UniswapV1ExchangeTest.t.sol";
 import {UniswapV1ExchangeHarness} from "./UniswapV1ExchangeHarness.sol";
 import {ERC20MockFailed} from "../mocks/ERC20MockFailed.sol";
 
@@ -35,8 +35,6 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
             )
         );
         exchange.ethToTokenInputExposed(ethSold, 5 ether, deadline, alice, alice);
-        // ethToTokenInputExposed(uint256 _ethSold, uint256 _minTokens, uint256 _deadline, address _sender, address _recipient)
-        // UniswapV1Exchange__DeadlineIsPassed(_deadline, block.timestamp);
         vm.stopPrank();
     }
 
@@ -101,7 +99,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         uint256 tokenReserveOfFailedExchange = failedToken.balanceOf(address(failedExchange));
 
         uint256 tokensBought =
-            exchange.getInputPriceExposed(ethSold, ethReserveOfFailedExchange, tokenReserveOfFailedExchange);
+            failedExchange.getInputPriceExposed(ethSold, ethReserveOfFailedExchange, tokenReserveOfFailedExchange);
         vm.deal(alice, ethSold);
 
         vm.startPrank(alice);
@@ -117,21 +115,6 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
     ////////////////////////////////////////
     //ethToTokenInputSwap                 //
     ////////////////////////////////////////
-    function test__ethToTokenInputSwapRevertsIfEthSoldMoreThanEthReserve() public {
-        uint256 ethSold = 11 ether;
-
-        vm.deal(alice, 11 ether);
-
-        vm.startPrank(alice);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                UniswapV1Exchange.UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve.selector, ethSold, ethReserve
-            )
-        );
-        exchange.ethToTokenInputSwap{value: ethSold}(1 ether, block.timestamp);
-        vm.stopPrank();
-    }
-
     function test__ethToTokenInputSwapExecutesSuccessfully() public {
         uint256 ethSold = 1 ether;
         uint256 minTokens = 5 ether;
@@ -198,5 +181,286 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         assertEq(bobTokenBalanceAfter, tokensBought);
         assertEq(exchangeEthBalanceAfter, exchange.getEthReserve());
         assertEq(exchangeTokenBalanceAfter, exchange.getTokenReserve());
+    }
+
+    function test__ethToTokenInputSwapRevertsIfEthSoldMoreThanEthReserve() public {
+        uint256 ethSold = 11 ether;
+
+        vm.deal(alice, 11 ether);
+
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve.selector, ethSold, ethReserve
+            )
+        );
+        exchange.ethToTokenInputSwap{value: ethSold}(1 ether, block.timestamp);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenInputSwapRevertsIfEthSoldIsEqualToEthReserve() public {
+        uint256 ethSold = exchange.getEthReserve();
+
+        vm.deal(alice, ethSold);
+
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve.selector, ethSold, ethReserve
+            )
+        );
+        exchange.ethToTokenInputSwap{value: ethSold}(1 ether, block.timestamp);
+        vm.stopPrank();
+    }
+
+    ////////////////////////////////////////
+    //_ethToTokenOutput                   //
+    ////////////////////////////////////////
+    function test__ethToTokenOutputRevertsIfMaxEthIsZero() public {
+        uint256 tokensBought = 10 ether;
+        uint256 maxEth = 1 ether;
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        exchange.ethToTokenOutputExposed(0, tokensBought, block.timestamp, alice, alice);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenOutputRevertsIfDeadlinePassed() public {
+        uint256 deadline = block.timestamp + 1;
+        uint256 tokensBought = 10 ether;
+        uint256 maxEth = 1 ether;
+
+        vm.warp(block.timestamp + 15 minutes);
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__DeadlineIsPassed.selector, deadline, block.timestamp
+            )
+        );
+        exchange.ethToTokenOutputExposed(maxEth, tokensBought, deadline, alice, alice);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenOutputRevertsIfSenderAddressIsZero() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 10 ether;
+
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__SenderAddressIsZero.selector);
+        exchange.ethToTokenOutputExposed(maxEth, tokensBought, block.timestamp, address(0), alice);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenOutputRevertsIfReceiverAddressIsZero() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 10 ether;
+
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__SenderAddressIsZero.selector);
+        exchange.ethToTokenOutputExposed(maxEth, tokensBought, block.timestamp, alice, address(0));
+        vm.stopPrank();
+    }
+
+    ////////////////////////////////////////
+    //ethToTokenOutputSwap                //
+    ////////////////////////////////////////
+    function test__ethToTokenOutputSwapReturnsExpectedAmount() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokenBought = 5 ether;
+
+        vm.deal(alice, maxEth);
+
+        uint256 ethReserve = exchange.getEthReserve(); //InputReserve
+        uint256 tokenReserve = exchange.getTokenReserve(); //OutputReserve
+
+        console.log("Eth Reserve:", ethReserve);
+        console.log("Tokens Reserve", tokenReserve);
+
+        uint256 expectedEthSold = ((ethReserve * tokenBought * 1000) / ((tokenReserve - tokenBought) * 997)) + 1;
+
+        vm.startPrank(alice);
+        uint256 actualEthSold = exchange.ethToTokenOutputSwap{value: maxEth}(tokenBought, block.timestamp);
+        vm.stopPrank();
+
+        assertEq(expectedEthSold, actualEthSold);
+    }
+
+    function test__ethToTokenOutputSwapExecutesAsExpected() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 5 ether;
+
+        vm.deal(alice, maxEth);
+
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+        uint256 exchangeEthBalanceBefore = address(exchange).balance;
+        uint256 exchangeTokenBalanceBefore = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceBefore, maxEth);
+        assertEq(aliceTokenBalanceBefore, 0);
+        assertEq(exchangeEthBalanceBefore, ethReserve);
+        assertEq(exchangeTokenBalanceBefore, tokenReserve);
+
+        uint256 actualEthSold = exchange.getEthToTokenOutputPrice(tokensBought);
+        uint256 ethToRefund = maxEth - actualEthSold;
+
+        vm.startPrank(alice);
+        exchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);
+        vm.stopPrank();
+
+        uint256 aliceEthBalanceAfter = alice.balance;
+        uint256 aliceTokenBalanceAfter = token.balanceOf(alice);
+        uint256 exchangeEthBalanceAfter = address(exchange).balance;
+        uint256 exchangeTokenBalanceAfter = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceAfter, ethToRefund);
+        assertEq(aliceTokenBalanceAfter, tokensBought);
+        assertEq(exchangeEthBalanceAfter, exchangeEthBalanceBefore + actualEthSold);
+        assertEq(exchangeTokenBalanceAfter, exchangeTokenBalanceBefore - tokensBought);
+    }
+
+    function test__ethToTokenOutputSwapRevertsIfMaxEthAmountIsMoreThanEthReserve() public {
+        uint256 ethReserve = exchange.getEthReserve();
+        uint256 maxEth = ethReserve + 1 ether;
+        uint256 tokensBought = 10 ether;
+
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__MaxEthIsMoreThanEthReserve.selector, maxEth, ethReserve
+            )
+        );
+        exchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenOutputSwapRevertsIfActualEthSoldIsMoreThanEthLimit() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 50 ether;
+        uint256 actualEthSold = exchange.getEthToTokenOutputPrice(tokensBought);
+
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__EthSoldLimitExceed.selector, maxEth, actualEthSold
+            )
+        );
+        exchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenOutputSwapRevertsIfEthTransferFailed() public {
+        rejectEth = new RejectEth();
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 5 ether;
+        uint256 actualEthSold = exchange.getEthToTokenOutputPrice(tokensBought);
+        uint256 ethToRefund = maxEth - actualEthSold;
+
+        vm.deal(address(rejectEth), maxEth);
+
+        vm.startPrank(address(rejectEth));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__EthTransferFailed.selector, address(rejectEth), ethToRefund
+            )
+        );
+        exchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);
+        vm.stopPrank();
+    }
+
+    function test__ethToTokenOutputSwapRevertsIfTokenTransferFailedToSender() public {
+        ERC20MockFailed failedToken = new ERC20MockFailed();
+        UniswapV1ExchangeHarness failedExchange = new UniswapV1ExchangeHarness(address(failedToken));
+
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 5 ether;
+
+        vm.deal(address(failedExchange), ethReserve);
+        failedToken.mint(address(failedExchange), tokenReserve);
+        vm.deal(alice, maxEth);
+
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__TokenTransferFailed.selector, alice, tokensBought
+            )
+        );
+        failedExchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);
+        vm.stopPrank();
+    }
+
+    ////////////////////////////////////////
+    //ethToTokenOutputTransfer            //
+    ////////////////////////////////////////
+    function test__ethToTokenOutputTransferReturnsExpectedAmount() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokenBought = 5 ether;
+
+        vm.deal(alice, maxEth);
+
+        uint256 ethReserve = exchange.getEthReserve(); //InputReserve
+        uint256 tokenReserve = exchange.getTokenReserve(); //OutputReserve
+
+        uint256 expectedEthSold = ((ethReserve * tokenBought * 1000) / ((tokenReserve - tokenBought) * 997)) + 1;
+
+        vm.startPrank(alice);
+        uint256 actualEthSold = exchange.ethToTokenOutputTransfer{value: maxEth}(tokenBought, block.timestamp, bob);
+        vm.stopPrank();
+
+        assertEq(expectedEthSold, actualEthSold);
+    }
+
+    function test__ethToTokenOutputTransferExecutesAsExpected() public {
+        uint256 maxEth = 1 ether;
+        uint256 tokensBought = 5 ether;
+
+        vm.deal(alice, maxEth);
+
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+        uint256 bobEthBalanceBefore = bob.balance;
+        uint256 bobTokenBalanceBefore = token.balanceOf(bob);
+        uint256 exchangeEthBalanceBefore = address(exchange).balance;
+        uint256 exchangeTokenBalanceBefore = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceBefore, maxEth);
+        assertEq(aliceTokenBalanceBefore, 0);
+        assertEq(bobEthBalanceBefore, 0);
+        assertEq(bobTokenBalanceBefore, 0);
+        assertEq(exchangeEthBalanceBefore, ethReserve);
+        assertEq(exchangeTokenBalanceBefore, tokenReserve);
+
+        uint256 actualEthSold = exchange.getEthToTokenOutputPrice(tokensBought);
+        uint256 ethToRefund = maxEth - actualEthSold;
+
+        vm.startPrank(alice);
+        exchange.ethToTokenOutputTransfer{value: maxEth}(tokensBought, block.timestamp, bob);
+        vm.stopPrank();
+
+        uint256 aliceEthBalanceAfter = alice.balance;
+        uint256 aliceTokenBalanceAfter = token.balanceOf(alice);
+        uint256 bobEthBalanceAfter = bob.balance;
+        uint256 bobTokenBalanceAfter = token.balanceOf(bob);
+        uint256 exchangeEthBalanceAfter = address(exchange).balance;
+        uint256 exchangeTokenBalanceAfter = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceAfter, ethToRefund);
+        assertEq(aliceTokenBalanceAfter, 0);
+        assertEq(bobEthBalanceAfter, 0);
+        assertEq(bobTokenBalanceAfter, tokensBought);
+        assertEq(exchangeEthBalanceAfter, exchangeEthBalanceBefore + actualEthSold);
+        assertEq(exchangeTokenBalanceAfter, exchangeTokenBalanceBefore - tokensBought);
     }
 }

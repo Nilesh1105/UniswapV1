@@ -10,6 +10,7 @@ import {UniswapV1ExchangeHarness} from "./UniswapV1ExchangeHarness.sol";
 contract UniswapV1ExchangeTest is Test {
     UniswapV1ExchangeHarness public exchange;
     ERC20Mock public token;
+    RejectEth public rejectEth;
     uint256 public ethReserve = 10 ether;
     uint256 public tokenReserve = 100 ether;
     address public alice = makeAddr("alice");
@@ -27,6 +28,11 @@ contract UniswapV1ExchangeTest is Test {
     ////////////////////////////////////////
     function test__correctTokenAddressSet() public view {
         assertEq(address(token), exchange.getTokenAddress());
+    }
+
+    function test__constructorRevertsIfTokenAddressIsZero() public {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__TokenAddressIsZero.selector);
+        new UniswapV1ExchangeHarness(address(0));
     }
 
     ////////////////////////////////////////
@@ -97,5 +103,13 @@ contract UniswapV1ExchangeTest is Test {
         uint256 expectedInputAmount = (numerator / denominator) + 1;
 
         assertEq(expectedInputAmount, exchange.getOutputPriceExposed(outputAmount, ethReserve, tokenReserve));
+    }
+}
+
+contract RejectEth {
+    error RejectEth__ETHRejected();
+
+    receive() external payable {
+        revert RejectEth__ETHRejected();
     }
 }
