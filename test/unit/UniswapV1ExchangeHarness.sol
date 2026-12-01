@@ -5,7 +5,7 @@ pragma solidity ^0.8.20;
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
 
 contract UniswapV1ExchangeHarness is UniswapV1Exchange {
-    constructor(address _token) UniswapV1Exchange(_token) {}
+    constructor(address _token) UniswapV1Exchange(_token, "LPToken", "LP") {}
 
     function getInputPriceExposed(uint256 _inputAmount, uint256 _inputReserve, uint256 _outputReserve)
         public
