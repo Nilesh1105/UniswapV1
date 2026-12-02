@@ -337,4 +337,320 @@ contract LiquidityTest is UniswapV1ExchangeTest {
         failedExchange.addLiquidity{value: bobEthToTransfer}(1, actualRequiredTokens, block.timestamp);
         vm.stopPrank();
     }
+
+    //****************************************SubsequentLiquidityProviderWithSomeSwaps****************************************//
+
+    ////////////////////////////////////////
+    //withdrawLiquidity                   //
+    ////////////////////////////////////////
+    //************************************************FirstLiquidityProvider************************************************//
+    function test__withdrawLiquidityWorksAppropriatelyForFirstUser() public {
+        uint256 aliceEthBalance = 50 ether;
+        uint256 aliceTokenBalance = 200000 ether;
+        uint256 aliceEthToTransfer = 10 ether;
+        uint256 aliceTokenToTransfer = 20000 ether;
+        uint256 aliceLpTokenAfterLiquidityAdded =
+            addFirstLiquidity(aliceEthToTransfer, aliceTokenToTransfer, aliceEthBalance, aliceTokenBalance);
+
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+        uint256 exchangeEthBalanceBefore = address(exchange).balance;
+        uint256 exchangeTokenBalanceBefore = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceBefore, aliceEthBalance - aliceEthToTransfer);
+        assertEq(aliceTokenBalanceBefore, aliceTokenBalance - aliceTokenToTransfer);
+        assertEq(exchangeEthBalanceBefore, aliceEthToTransfer);
+        assertEq(exchangeTokenBalanceBefore, aliceTokenToTransfer);
+
+        vm.startPrank(alice);
+        exchange.withdrawLiquidity(
+            aliceLpTokenAfterLiquidityAdded, aliceEthToTransfer, aliceTokenToTransfer, block.timestamp
+        );
+        vm.stopPrank();
+
+        uint256 aliceEthBalanceAfter = alice.balance;
+        uint256 aliceTokenBalanceAfter = token.balanceOf(alice);
+        uint256 exchangeEthBalanceAfter = address(exchange).balance;
+        uint256 exchangeTokenBalanceAfter = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceAfter, aliceEthBalance);
+        assertEq(aliceTokenBalanceAfter, aliceTokenBalance);
+        assertEq(exchangeEthBalanceAfter, 0);
+        assertEq(exchangeTokenBalanceAfter, 0);
+    }
+
+    function test__withdrawLiquidityWorksAppropriatelyForFirstUserWhenPartialLiquidityWithdrawn() public {
+        uint256 aliceEthBalance = 50 ether;
+        uint256 aliceTokenBalance = 200000 ether;
+        uint256 aliceEthToTransfer = 10 ether;
+        uint256 aliceTokenToTransfer = 20000 ether;
+        uint256 aliceLpTokenAfterLiquidityAdded =
+            addFirstLiquidity(aliceEthToTransfer, aliceTokenToTransfer, aliceEthBalance, aliceTokenBalance);
+
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+        uint256 exchangeEthBalanceBefore = address(exchange).balance;
+        uint256 exchangeTokenBalanceBefore = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceBefore, aliceEthBalance - aliceEthToTransfer);
+        assertEq(aliceTokenBalanceBefore, aliceTokenBalance - aliceTokenToTransfer);
+        assertEq(exchangeEthBalanceBefore, aliceEthToTransfer);
+        assertEq(exchangeTokenBalanceBefore, aliceTokenToTransfer);
+
+        uint256 aliceLpTokenToWithdraw = 5 ether; //total LP tokens if alice: 10 ether
+        uint256 totalSupplyOfLpToken = exchange.totalSupply();
+        uint256 ethAvailableForWithdrawWithRespectToPartialLpToken =
+            (aliceLpTokenToWithdraw * exchangeEthBalanceBefore) / totalSupplyOfLpToken;
+        uint256 tokenAvailableForWithdrawWithRespectToPartialLpToken =
+            (aliceLpTokenToWithdraw * exchangeTokenBalanceBefore) / totalSupplyOfLpToken;
+
+        vm.startPrank(alice);
+        exchange.withdrawLiquidity(aliceLpTokenToWithdraw, 4 ether, 9000 ether, block.timestamp);
+        vm.stopPrank();
+
+        uint256 aliceEthBalanceAfter = alice.balance;
+        uint256 aliceTokenBalanceAfter = token.balanceOf(alice);
+        uint256 exchangeEthBalanceAfter = address(exchange).balance;
+        uint256 exchangeTokenBalanceAfter = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceAfter, aliceEthBalanceBefore + ethAvailableForWithdrawWithRespectToPartialLpToken);
+        assertEq(aliceTokenBalanceAfter, aliceTokenBalanceBefore + tokenAvailableForWithdrawWithRespectToPartialLpToken);
+        assertEq(exchangeEthBalanceAfter, exchangeEthBalanceBefore - ethAvailableForWithdrawWithRespectToPartialLpToken);
+        assertEq(
+            exchangeTokenBalanceAfter, exchangeTokenBalanceBefore - tokenAvailableForWithdrawWithRespectToPartialLpToken
+        );
+    }
+
+    function test__withdrawLiquidityReturnsExpectedValues() public {
+        uint256 aliceEthBalance = 50 ether;
+        uint256 aliceTokenBalance = 200000 ether;
+        uint256 aliceEthToTransfer = 10 ether;
+        uint256 aliceTokenToTransfer = 20000 ether;
+        uint256 aliceLpTokenAfterLiquidityAdded =
+            addFirstLiquidity(aliceEthToTransfer, aliceTokenToTransfer, aliceEthBalance, aliceTokenBalance);
+
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+        uint256 exchangeEthBalanceBefore = address(exchange).balance;
+        uint256 exchangeTokenBalanceBefore = token.balanceOf(address(exchange));
+
+        assertEq(aliceEthBalanceBefore, aliceEthBalance - aliceEthToTransfer);
+        assertEq(aliceTokenBalanceBefore, aliceTokenBalance - aliceTokenToTransfer);
+        assertEq(exchangeEthBalanceBefore, aliceEthToTransfer);
+        assertEq(exchangeTokenBalanceBefore, aliceTokenToTransfer);
+
+        vm.startPrank(alice);
+        (uint256 ethWithdrawn, uint256 tokenWithdrawn) = exchange.withdrawLiquidity(
+            aliceLpTokenAfterLiquidityAdded, aliceEthToTransfer, aliceTokenToTransfer, block.timestamp
+        );
+        vm.stopPrank();
+
+        assertEq(ethWithdrawn, aliceEthToTransfer);
+        assertEq(tokenWithdrawn, aliceTokenToTransfer);
+    }
+
+    function test__withdrawLiquidityWithdrawsAllLpTokensWhenMaxUintIsPassed() public {
+        uint256 aliceEthBalance = 50 ether;
+        uint256 aliceTokenBalance = 200000 ether;
+        uint256 aliceEthToTransfer = 10 ether;
+        uint256 aliceTokenToTransfer = 20000 ether;
+
+        uint256 aliceLpTokens =
+            addFirstLiquidity(aliceEthToTransfer, aliceTokenToTransfer, aliceEthBalance, aliceTokenBalance);
+
+        vm.startPrank(alice);
+        exchange.withdrawLiquidity(type(uint256).max, aliceEthToTransfer, aliceTokenToTransfer, block.timestamp);
+        vm.stopPrank();
+
+        assertEq(exchange.balanceOf(alice), 0);
+        assertEq(exchange.totalSupply(), 0);
+
+        assertEq(alice.balance, aliceEthBalance);
+        assertEq(token.balanceOf(alice), aliceTokenBalance);
+
+        assertEq(address(exchange).balance, 0);
+        assertEq(token.balanceOf(address(exchange)), 0);
+    }
+
+    function test__withdrawLiquidityWorksCorrectlyForMultipleLiquidityProviders()
+        public
+        fundBob(30 ether, 100000 ether)
+    {
+        uint256 aliceEthLiquidity = 10 ether;
+        uint256 aliceTokenLiquidity = 20000 ether;
+
+        uint256 aliceLpTokens = addFirstLiquidity(aliceEthLiquidity, aliceTokenLiquidity, 50 ether, 200000 ether);
+
+        uint256 bobEthLiquidity = 10 ether;
+        uint256 bobMaxTokens = 20001 ether;
+
+        vm.startPrank(bob);
+        token.approve(address(exchange), bobMaxTokens);
+
+        uint256 bobLpTokens = exchange.addLiquidity{value: bobEthLiquidity}(1, bobMaxTokens, block.timestamp);
+        vm.stopPrank();
+
+        // Calculate Alice's expected withdrawal.
+        uint256 totalSupplyBefore = exchange.totalSupply();
+        uint256 ethReserveBefore = address(exchange).balance;
+        uint256 tokenReserveBefore = token.balanceOf(address(exchange));
+
+        uint256 expectedAliceEth = (aliceLpTokens * ethReserveBefore) / totalSupplyBefore;
+
+        uint256 expectedAliceTokens = (aliceLpTokens * tokenReserveBefore) / totalSupplyBefore;
+
+        // Alice withdraws.
+        vm.prank(alice);
+        exchange.withdrawLiquidity(aliceLpTokens, expectedAliceEth, expectedAliceTokens, block.timestamp);
+
+        assertEq(alice.balance, 50 ether);
+        assertEq(token.balanceOf(alice), 200000 ether);
+        assertEq(exchange.balanceOf(alice), 0);
+
+        // Calculate Bob's expected withdrawal using the remaining reserves.
+        uint256 expectedBobEth = (bobLpTokens * address(exchange).balance) / exchange.totalSupply();
+
+        uint256 expectedBobTokens = (bobLpTokens * token.balanceOf(address(exchange))) / exchange.totalSupply();
+
+        // Bob withdraws.
+        vm.prank(bob);
+        exchange.withdrawLiquidity(bobLpTokens, expectedBobEth, expectedBobTokens, block.timestamp);
+
+        assertEq(exchange.balanceOf(bob), 0);
+        assertEq(exchange.totalSupply(), 0);
+
+        assertEq(bob.balance, 30 ether);
+        assertEq(token.balanceOf(bob), 100000 ether);
+
+        assertEq(address(exchange).balance, 0);
+        assertEq(token.balanceOf(address(exchange)), 0);
+    }
+
+    function test__withdrawLiquidityRevertsIfMinEthIsZero() public {
+        vm.prank(alice);
+
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+
+        exchange.withdrawLiquidity(1 ether, 0, 1, block.timestamp);
+    }
+
+    function test__withdrawLiquidityRevertsIfMinTokensIsZero() public {
+        vm.prank(alice);
+
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+
+        exchange.withdrawLiquidity(1 ether, 1, 0, block.timestamp);
+    }
+
+    function test__withdrawLiquidityRevertsIfDeadlineHasPassed() public fundAlice(20 ether, 100000 ether) {
+        uint256 ethToTransfer = 10 ether;
+        uint256 tokenToTransfer = 20000 ether;
+
+        uint256 lpTokens = addFirstLiquidity(ethToTransfer, tokenToTransfer, 20 ether, 100000 ether);
+
+        uint256 expiredDeadline = block.timestamp - 1;
+
+        vm.startPrank(alice);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__DeadlineIsPassed.selector, expiredDeadline, block.timestamp
+            )
+        );
+
+        exchange.withdrawLiquidity(lpTokens, ethToTransfer, tokenToTransfer, expiredDeadline);
+
+        vm.stopPrank();
+    }
+
+    function test__withdrawLiquidityRevertsIfLpTokensToWithdrawIsZero() public {
+        vm.prank(alice);
+
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__LpTokensToWithdrawIsZero.selector);
+
+        exchange.withdrawLiquidity(0, 1, 1, block.timestamp);
+    }
+
+    function test__withdrawLiquidityRevertsIfUserHasInsufficientLpTokens() public fundAlice(20 ether, 100000 ether) {
+        uint256 ethToTransfer = 10 ether;
+        uint256 tokenToTransfer = 20000 ether;
+
+        addFirstLiquidity(ethToTransfer, tokenToTransfer, 20 ether, 100000 ether);
+
+        uint256 requestedLpTokens = 1 ether;
+
+        vm.startPrank(bob);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__LpTokensAvailableToWithdrawIsLessThanRequestedLpTokens.selector,
+                0,
+                requestedLpTokens
+            )
+        );
+
+        exchange.withdrawLiquidity(requestedLpTokens, 1, 1, block.timestamp);
+
+        vm.stopPrank();
+    }
+
+    function test__withdrawLiquidityRevertsIfAvailableEthIsLessThanRequiredEth()
+        public
+        fundAlice(20 ether, 100000 ether)
+    {
+        uint256 ethToTransfer = 10 ether;
+        uint256 tokenToTransfer = 20000 ether;
+
+        uint256 lpTokens = addFirstLiquidity(ethToTransfer, tokenToTransfer, 20 ether, 100000 ether);
+
+        uint256 requiredEth = ethToTransfer + 1;
+
+        vm.startPrank(alice);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__EthAvailableToWithdrawIsLessThanRequiredEth.selector,
+                ethToTransfer,
+                requiredEth
+            )
+        );
+
+        exchange.withdrawLiquidity(lpTokens, requiredEth, tokenToTransfer, block.timestamp);
+
+        vm.stopPrank();
+    }
+
+    function test__withdrawLiquidityRevertsIfAvailableTokensAreLessThanRequiredTokens()
+        public
+        fundAlice(20 ether, 100000 ether)
+    {
+        uint256 ethToTransfer = 10 ether;
+        uint256 tokenToTransfer = 20000 ether;
+
+        uint256 lpTokens = addFirstLiquidity(ethToTransfer, tokenToTransfer, 20 ether, 100000 ether);
+
+        uint256 requiredTokens = tokenToTransfer + 1;
+
+        vm.startPrank(alice);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__TokenAvailableToWithdrawIsLessThanRequiredToken.selector,
+                tokenToTransfer,
+                requiredTokens
+            )
+        );
+
+        exchange.withdrawLiquidity(lpTokens, ethToTransfer, requiredTokens, block.timestamp);
+
+        vm.stopPrank();
+    }
+
+    function test__withdrawLiquidityRevertsIfMaxUintIsPassedWithZeroLpBalance() public {
+        vm.prank(alice);
+
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__LpTokensToWithdrawIsZero.selector);
+
+        exchange.withdrawLiquidity(type(uint256).max, 1, 1, block.timestamp);
+    }
 }

@@ -52,6 +52,7 @@ contract UniswapV1ExchangeTest is Test {
         _;
     }
 
+    // Adding liquidity to alice
     function addFirstLiquidity(
         uint256 _ethAmount,
         uint256 _tokenAmount,
@@ -64,6 +65,21 @@ contract UniswapV1ExchangeTest is Test {
         vm.stopPrank();
 
         return aliceLpTokenAfter;
+    }
+
+    // Adding liquidity to bob
+    function addSecondLiquidity(
+        uint256 _ethAmount,
+        uint256 _maxTokenAmount,
+        uint256 _ethFundToBob,
+        uint256 _tokenFundToBob
+    ) public fundBob(_ethFundToBob, _tokenFundToBob) returns (uint256) {
+        vm.startPrank(bob);
+        token.approve(address(exchange), _maxTokenAmount);
+        uint256 bobLpTokenAfter = exchange.addLiquidity{value: _ethAmount}(5 ether, _maxTokenAmount, block.timestamp);
+        vm.stopPrank();
+
+        return bobLpTokenAfter;
     }
 
     ////////////////////////////////////////
