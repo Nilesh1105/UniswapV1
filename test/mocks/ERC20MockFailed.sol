@@ -11,6 +11,10 @@ contract ERC20MockFailed is ERC20 {
         return false;
     }
 
+    function transferFrom(address, address, uint256) public pure override returns (bool) {
+        return false;
+    }
+
     function mint(address _to, uint256 _amount) public {
         _mint(_to, _amount);
     }

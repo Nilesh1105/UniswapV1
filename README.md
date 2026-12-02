@@ -64,3 +64,10 @@ $ forge --help
 $ anvil --help
 $ cast --help
 ```
+
+# ISSUES:
+## Incorrect initial LP token calculation: You're minting LP tokens equal to ethAmount. It should be based on the square root of ETH deposited × Tokens deposited
+## Liquidity tests pending for:
+1. Liquidity Added
+2. Some Swaps happened
+3. Again Liquidity Added

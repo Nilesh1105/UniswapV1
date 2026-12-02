@@ -16,7 +16,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
     ////////////////////////////////////////
     //_ethToTokenInput                    //
     ////////////////////////////////////////
-    function test__ethToTokenInputRevertIfEthSoldAmountIsZero() public {
+    function test__ethToTokenInputRevertIfEthSoldAmountIsZero() public fundAuto(0, 0) {
         vm.startPrank(alice);
         vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
         exchange.ethToTokenInputExposed(0, 1 ether, block.timestamp, alice, alice);
@@ -56,7 +56,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.stopPrank();
     }
 
-    function test__ethToTokenInputRevertIfTokensBoughtLessThanRequiredTokens() public {
+    function test__ethToTokenInputRevertIfTokensBoughtLessThanRequiredTokens() public fundAuto(0, 0) {
         uint256 ethSold = 1 ether;
 
         uint256 minTokensRequired = 10 ether;
@@ -67,7 +67,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.stopPrank();
     }
 
-    function test___ethToTokenInputRevertIfTokensBoughtIsLessThenRequiredTokens() public {
+    function test___ethToTokenInputRevertIfTokensBoughtIsLessThenRequiredTokens() public fundAuto(0, 0) {
         uint256 ethSold = 1 ether;
         uint256 minTokens = 10 ether;
 
@@ -105,7 +105,10 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.startPrank(alice);
         vm.expectRevert(
             abi.encodeWithSelector(
-                UniswapV1Exchange.UniswapV1Exchange__TokenTransferFailed.selector, alice, tokensBought
+                UniswapV1Exchange.UniswapV1Exchange__TokenTransferFailed.selector,
+                address(failedExchange),
+                alice,
+                tokensBought
             )
         );
         failedExchange.ethToTokenInputExposed(ethSold, minTokens, block.timestamp, alice, alice);
@@ -115,7 +118,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
     ////////////////////////////////////////
     //ethToTokenInputSwap                 //
     ////////////////////////////////////////
-    function test__ethToTokenInputSwapExecutesSuccessfully() public {
+    function test__ethToTokenInputSwapExecutesSuccessfully() public fundAuto(0, 0) {
         uint256 ethSold = 1 ether;
         uint256 minTokens = 5 ether;
         vm.deal(alice, ethSold);
@@ -145,7 +148,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         assertEq(exchangeTokenBalanceAfter, exchange.getTokenReserve());
     }
 
-    function test__ethToTokenInputTransferExecutesSuccessfully() public {
+    function test__ethToTokenInputTransferExecutesSuccessfully() public fundAuto(0, 0) {
         uint256 ethSold = 1 ether;
         uint256 minTokens = 5 ether;
         vm.deal(alice, ethSold);
@@ -183,7 +186,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         assertEq(exchangeTokenBalanceAfter, exchange.getTokenReserve());
     }
 
-    function test__ethToTokenInputSwapRevertsIfEthSoldMoreThanEthReserve() public {
+    function test__ethToTokenInputSwapRevertsIfEthSoldMoreThanEthReserve() public fundAuto(0, 0) {
         uint256 ethSold = 11 ether;
 
         vm.deal(alice, 11 ether);
@@ -198,7 +201,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.stopPrank();
     }
 
-    function test__ethToTokenInputSwapRevertsIfEthSoldIsEqualToEthReserve() public {
+    function test__ethToTokenInputSwapRevertsIfEthSoldIsEqualToEthReserve() public fundAuto(0, 0) {
         uint256 ethSold = exchange.getEthReserve();
 
         vm.deal(alice, ethSold);
@@ -272,7 +275,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
     ////////////////////////////////////////
     //ethToTokenOutputSwap                //
     ////////////////////////////////////////
-    function test__ethToTokenOutputSwapReturnsExpectedAmount() public {
+    function test__ethToTokenOutputSwapReturnsExpectedAmount() public fundAuto(0, 0) {
         uint256 maxEth = 1 ether;
         uint256 tokenBought = 5 ether;
 
@@ -293,7 +296,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         assertEq(expectedEthSold, actualEthSold);
     }
 
-    function test__ethToTokenOutputSwapExecutesAsExpected() public {
+    function test__ethToTokenOutputSwapExecutesAsExpected() public fundAuto(0, 0) {
         uint256 maxEth = 1 ether;
         uint256 tokensBought = 5 ether;
 
@@ -344,7 +347,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.stopPrank();
     }
 
-    function test__ethToTokenOutputSwapRevertsIfActualEthSoldIsMoreThanEthLimit() public {
+    function test__ethToTokenOutputSwapRevertsIfActualEthSoldIsMoreThanEthLimit() public fundAuto(0, 0) {
         uint256 maxEth = 1 ether;
         uint256 tokensBought = 50 ether;
         uint256 actualEthSold = exchange.getEthToTokenOutputPrice(tokensBought);
@@ -361,7 +364,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.stopPrank();
     }
 
-    function test__ethToTokenOutputSwapRevertsIfEthTransferFailed() public {
+    function test__ethToTokenOutputSwapRevertsIfEthTransferFailed() public fundAuto(0, 0) {
         rejectEth = new RejectEth();
         uint256 maxEth = 1 ether;
         uint256 tokensBought = 5 ether;
@@ -394,7 +397,10 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.startPrank(alice);
         vm.expectRevert(
             abi.encodeWithSelector(
-                UniswapV1Exchange.UniswapV1Exchange__TokenTransferFailed.selector, alice, tokensBought
+                UniswapV1Exchange.UniswapV1Exchange__TokenTransferFailed.selector,
+                address(failedExchange),
+                alice,
+                tokensBought
             )
         );
         failedExchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);
@@ -404,7 +410,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
     ////////////////////////////////////////
     //ethToTokenOutputTransfer            //
     ////////////////////////////////////////
-    function test__ethToTokenOutputTransferReturnsExpectedAmount() public {
+    function test__ethToTokenOutputTransferReturnsExpectedAmount() public fundAuto(0, 0) {
         uint256 maxEth = 1 ether;
         uint256 tokenBought = 5 ether;
 
@@ -422,7 +428,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         assertEq(expectedEthSold, actualEthSold);
     }
 
-    function test__ethToTokenOutputTransferExecutesAsExpected() public {
+    function test__ethToTokenOutputTransferExecutesAsExpected() public fundAuto(0, 0) {
         uint256 maxEth = 1 ether;
         uint256 tokensBought = 5 ether;
 

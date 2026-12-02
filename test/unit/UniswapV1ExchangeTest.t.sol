@@ -19,8 +19,51 @@ contract UniswapV1ExchangeTest is Test {
     function setUp() public {
         token = new ERC20Mock();
         exchange = new UniswapV1ExchangeHarness(address(token));
-        vm.deal(address(exchange), ethReserve);
-        token.mint(address(exchange), tokenReserve);
+        // vm.deal(address(exchange), ethReserve);
+        // token.mint(address(exchange), tokenReserve);
+    }
+
+    modifier fundAuto(uint256 _ethReserve, uint256 _tokenReserve) {
+        if (_ethReserve == 0 && _tokenReserve == 0) {
+            vm.deal(address(exchange), ethReserve);
+            token.mint(address(exchange), tokenReserve);
+        } else if (_ethReserve != 0 && _tokenReserve != 0) {
+            vm.deal(address(exchange), _ethReserve);
+            token.mint(address(exchange), _tokenReserve);
+            // } else if (_ethReserve = 0 && _tokenReserve != 0) {
+            //     vm.deal(address(exchange), ethReserve);
+            //     token.mint(address(exchange), _tokenReserve);
+            // } else if (_ethReserve != 0 && _tokenReserve = 0) {
+            //     vm.deal(address(exchange), _ethReserve);
+            //     token.mint(address(exchange), tokenReserve);
+        }
+        _;
+    }
+
+    modifier fundAlice(uint256 _fundEth, uint256 _fundToken) {
+        vm.deal(alice, _fundEth);
+        token.mint(alice, _fundToken);
+        _;
+    }
+
+    modifier fundBob(uint256 _fundEth, uint256 _fundToken) {
+        vm.deal(bob, _fundEth);
+        token.mint(bob, _fundToken);
+        _;
+    }
+
+    function addFirstLiquidity(
+        uint256 _ethAmount,
+        uint256 _tokenAmount,
+        uint256 _ethFundToAlice,
+        uint256 _tokenFundToAlice
+    ) public fundAlice(_ethFundToAlice, _tokenFundToAlice) returns (uint256) {
+        vm.startPrank(alice);
+        token.approve(address(exchange), _tokenAmount);
+        uint256 aliceLpTokenAfter = exchange.addLiquidity{value: _ethAmount}(0, _tokenAmount, block.timestamp);
+        vm.stopPrank();
+
+        return aliceLpTokenAfter;
     }
 
     ////////////////////////////////////////
@@ -30,9 +73,27 @@ contract UniswapV1ExchangeTest is Test {
         assertEq(address(token), exchange.getTokenAddress());
     }
 
+    function test__correctNameSetOfTheLPToken() public view {
+        assertEq(exchange.name(), "LPToken");
+    }
+
+    function test__correctNameSetOfTheLPSymbol() public view {
+        assertEq(exchange.symbol(), "LP");
+    }
+
     function test__constructorRevertsIfTokenAddressIsZero() public {
         vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__TokenAddressIsZero.selector);
         new UniswapV1ExchangeHarness(address(0));
+    }
+
+    function test__constructorRevertsIfLPTokenNameIsEmpty() public {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__LPTokenNameIsEmpty.selector);
+        new UniswapV1Exchange(address(1), "", "LP");
+    }
+
+    function test__constructorRevertsIfLPTokenSymbolIsEmpty() public {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__LPTokenSymbolIsEmpty.selector);
+        new UniswapV1Exchange(address(1), "LPToken", "");
     }
 
     ////////////////////////////////////////

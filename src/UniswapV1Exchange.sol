@@ -6,7 +6,7 @@ import {ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {console} from "forge-std/Test.sol";
 
-contract UniswapV1Exchange is ReentrancyGuard {
+contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     ////////////////////////////////////////
     //Errors                              //
     ////////////////////////////////////////
@@ -17,16 +17,27 @@ contract UniswapV1Exchange is ReentrancyGuard {
     error UniswapV1Exchange__DeadlineIsPassed(uint256 _deadline, uint256 blockTimestamp);
     error UniswapV1Exchange__SenderAddressIsZero();
     error UniswapV1Exchange__RecipientAddressShouldNotZero(address _recipient);
-    error UniswapV1Exchange__TokenTransferFailed(address recipient, uint256 tokensBought);
     error UniswapV1Exchange__EthSoldLimitExceed(uint256 maxEth, uint256 actualEthSold);
     error UniswapV1Exchange__EthTransferFailed(address sender, uint256 ethAmount);
     error UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve(uint256 ethSold, uint256 ethReserve);
     error UniswapV1Exchange__MaxEthIsMoreThanEthReserve(uint256 maxEth, uint256 ethReserve);
+    error UniswapV1Exchange__LPTokenNameIsEmpty();
+    error UniswapV1Exchange__LPTokenSymbolIsEmpty();
+    error UniswapV1Exchange__EthValueMustBeMoreThanZero();
+    error UniswapV1Exchange__TokensValueMustBeMoreThanZero();
+    error UniswapV1Exchange__TokenTransferFailed(address _from, address _to, uint256 tokensToAdd);
+    error UniswapV1Exchange__RequiredTokensIsLessThanAllowedTokens(uint256 actualTokensToAdd, uint256 tokensToAdd);
+    error UniswapV1Exchange__InsufficientEthAmount(uint256 ethAmount);
+    error UniswapV1Exchange__MinLiquidityIsZero();
+    error UniswapV1Exchange__InsufficientLiquidityTokensMinted(uint256 minLiquidity, uint256 lpTokenToMint);
 
     ////////////////////////////////////////
     //Events                              //
     ////////////////////////////////////////
     event TokenPurchase(address indexed sender, address indexed recipient, uint256 ethSold, uint256 tokensBought);
+    event LiquidityAdded(
+        address indexed sender, address to, address tokenAddress, uint256 ethAmount, uint256 tokensAmount
+    );
 
     ////////////////////////////////////////
     //State Variables                     //
@@ -70,9 +81,19 @@ contract UniswapV1Exchange is ReentrancyGuard {
     ////////////////////////////////////////
     //Functions                           //
     ////////////////////////////////////////
-    constructor(address _token) {
+    constructor(address _token, string memory _lpTokenName, string memory _lpTokenSymbol)
+        ERC20(_lpTokenName, _lpTokenSymbol)
+    {
         if (_token == address(0)) {
             revert UniswapV1Exchange__TokenAddressIsZero();
+        }
+
+        if (bytes(_lpTokenName).length == 0) {
+            revert UniswapV1Exchange__LPTokenNameIsEmpty();
+        }
+
+        if (bytes(_lpTokenSymbol).length == 0) {
+            revert UniswapV1Exchange__LPTokenSymbolIsEmpty();
         }
 
         i_token = IERC20(_token);
@@ -110,7 +131,7 @@ contract UniswapV1Exchange is ReentrancyGuard {
         // q - How to handle weird ERC20s?
         bool success = i_token.transfer(_recipient, tokensBought);
         if (!success) {
-            revert UniswapV1Exchange__TokenTransferFailed(_recipient, tokensBought);
+            revert UniswapV1Exchange__TokenTransferFailed(address(this), _recipient, tokensBought);
         }
 
         emit TokenPurchase(_sender, _recipient, _ethSold, tokensBought);
@@ -159,7 +180,7 @@ contract UniswapV1Exchange is ReentrancyGuard {
         // q - How to handle `Weird ERC20`?
         bool tokenTransfer = i_token.transfer(_recipient, _tokensBought);
         if (!tokenTransfer) {
-            revert UniswapV1Exchange__TokenTransferFailed(_recipient, _tokensBought);
+            revert UniswapV1Exchange__TokenTransferFailed(address(this), _recipient, _tokensBought);
         }
 
         emit TokenPurchase(_sender, _recipient, actualEthSold, _tokensBought);
@@ -204,6 +225,72 @@ contract UniswapV1Exchange is ReentrancyGuard {
         returns (uint256)
     {
         return _ethToTokenOutput(msg.value, _tokensBought, _deadline, msg.sender, _recipient);
+    }
+
+    function addLiquidity(uint256 _minLiquidity, uint256 _maxTokens, uint256 _deadline)
+        external
+        payable
+        checkDeadlineIsNotPassed(_deadline)
+        nonReentrant
+        returns (uint256)
+    {
+        uint256 ethAmount = msg.value;
+
+        if (ethAmount == 0) {
+            revert UniswapV1Exchange__EthValueMustBeMoreThanZero();
+        }
+
+        if (_maxTokens == 0) {
+            revert UniswapV1Exchange__TokensValueMustBeMoreThanZero();
+        }
+
+        uint256 supplyOfLpToken = IERC20(address(this)).totalSupply();
+
+        if (supplyOfLpToken == 0) {
+            if (ethAmount < 1e9) {
+                revert UniswapV1Exchange__InsufficientEthAmount(ethAmount);
+            }
+
+            _mint(msg.sender, ethAmount);
+
+            bool tokenTransfer = i_token.transferFrom(msg.sender, address(this), _maxTokens);
+            if (!tokenTransfer) {
+                revert UniswapV1Exchange__TokenTransferFailed(msg.sender, address(this), _maxTokens);
+            }
+
+            emit LiquidityAdded(msg.sender, address(this), address(i_token), ethAmount, _maxTokens);
+
+            return ethAmount;
+        } else {
+            if (_minLiquidity == 0) {
+                revert UniswapV1Exchange__MinLiquidityIsZero();
+            }
+
+            uint256 ethReserve = address(this).balance - ethAmount;
+            uint256 tokenReserve = i_token.balanceOf(address(this));
+
+            uint256 actualTokensToAdd = ((ethAmount * tokenReserve) / ethReserve) + 1;
+
+            if (actualTokensToAdd > _maxTokens) {
+                revert UniswapV1Exchange__RequiredTokensIsLessThanAllowedTokens(actualTokensToAdd, _maxTokens);
+            }
+
+            uint256 lpTokenToMint = (ethAmount * supplyOfLpToken) / ethReserve;
+
+            if (lpTokenToMint < _minLiquidity) {
+                revert UniswapV1Exchange__InsufficientLiquidityTokensMinted(_minLiquidity, lpTokenToMint);
+            }
+            _mint(msg.sender, lpTokenToMint);
+
+            bool tokenTransfer = i_token.transferFrom(msg.sender, address(this), actualTokensToAdd);
+            if (!tokenTransfer) {
+                revert UniswapV1Exchange__TokenTransferFailed(msg.sender, address(this), actualTokensToAdd);
+            }
+
+            emit LiquidityAdded(msg.sender, address(this), address(i_token), ethAmount, actualTokensToAdd);
+
+            return lpTokenToMint;
+        }
     }
 
     //////////////////////////////////////////////
