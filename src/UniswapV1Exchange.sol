@@ -18,7 +18,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     error UniswapV1Exchange__SenderAddressIsZero();
     error UniswapV1Exchange__RecipientAddressShouldNotZero(address _recipient);
     error UniswapV1Exchange__EthSoldLimitExceed(uint256 maxEth, uint256 actualEthSold);
-    error UniswapV1Exchange__EthTransferFailed(address sender, uint256 ethAmount);
+    error UniswapV1Exchange__EthTransferFailed(address _to, uint256 ethAmount);
     error UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve(uint256 ethSold, uint256 ethReserve);
     error UniswapV1Exchange__MaxEthIsMoreThanEthReserve(uint256 maxEth, uint256 ethReserve);
     error UniswapV1Exchange__LPTokenNameIsEmpty();
@@ -30,6 +30,17 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     error UniswapV1Exchange__InsufficientEthAmount(uint256 ethAmount);
     error UniswapV1Exchange__MinLiquidityIsZero();
     error UniswapV1Exchange__InsufficientLiquidityTokensMinted(uint256 minLiquidity, uint256 lpTokenToMint);
+    error UniswapV1Exchange__LpTokensAvailableToWithdrawIsLessThanRequestedLpTokens(
+        uint256 totalLpTokensAvailableToWithdraw, uint256 lpTokensRequestedToWithdraw
+    );
+    error UniswapV1Exchange__EthAvailableToWithdrawIsLessThanRequiredEth(
+        uint256 ethAvailableToWithdraw, uint256 minEth
+    );
+    error UniswapV1Exchange__TokenAvailableToWithdrawIsLessThanRequiredToken(
+        uint256 tokenAvailableToWithdraw, uint256 minTokens
+    );
+    error UniswapV1Exchange__LpTokenSupplyIsZero();
+    error UniswapV1Exchange__LpTokensToWithdrawIsZero();
 
     ////////////////////////////////////////
     //Events                              //
@@ -291,6 +302,67 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
 
             return lpTokenToMint;
         }
+    }
+
+    function withdrawLiquidity(uint256 _lpTokensToWithdraw, uint256 _minEth, uint256 _minTokens, uint256 _deadline)
+        external
+        checkAmountIsNotZero(_minEth)
+        checkAmountIsNotZero(_minTokens)
+        checkDeadlineIsNotPassed(_deadline)
+        nonReentrant
+        returns (uint256, uint256)
+    {
+        uint256 totalAvailableLpTokensOfUser = IERC20(address(this)).balanceOf(msg.sender);
+
+        if (_lpTokensToWithdraw == type(uint256).max) {
+            _lpTokensToWithdraw = totalAvailableLpTokensOfUser;
+        }
+
+        if (_lpTokensToWithdraw == 0) {
+            revert UniswapV1Exchange__LpTokensToWithdrawIsZero();
+        }
+
+        if (totalAvailableLpTokensOfUser < _lpTokensToWithdraw) {
+            revert UniswapV1Exchange__LpTokensAvailableToWithdrawIsLessThanRequestedLpTokens(
+                totalAvailableLpTokensOfUser, _lpTokensToWithdraw
+            );
+        }
+
+        uint256 totalLpTokenSupply = totalSupply();
+
+        if (totalLpTokenSupply == 0) {
+            revert UniswapV1Exchange__LpTokenSupplyIsZero();
+        }
+
+        uint256 totalEth = address(this).balance; //EthReserve in exchange
+        uint256 totalToken = i_token.balanceOf(address(this)); //TokenReserve in exchange
+
+        uint256 ethAvailableToWithdraw = (_lpTokensToWithdraw * totalEth) / totalLpTokenSupply;
+        uint256 tokenAvailableToWithdraw = (_lpTokensToWithdraw * totalToken) / totalLpTokenSupply;
+
+        if (ethAvailableToWithdraw < _minEth) {
+            revert UniswapV1Exchange__EthAvailableToWithdrawIsLessThanRequiredEth(ethAvailableToWithdraw, _minEth);
+        }
+
+        if (tokenAvailableToWithdraw < _minTokens) {
+            revert UniswapV1Exchange__TokenAvailableToWithdrawIsLessThanRequiredToken(
+                tokenAvailableToWithdraw, _minTokens
+            );
+        }
+
+        _burn(msg.sender, _lpTokensToWithdraw);
+
+        (bool ethTransfer,) = msg.sender.call{value: ethAvailableToWithdraw}("");
+        if (!ethTransfer) {
+            revert UniswapV1Exchange__EthTransferFailed(msg.sender, ethAvailableToWithdraw);
+        }
+
+        bool tokenTransfer = i_token.transfer(msg.sender, tokenAvailableToWithdraw);
+        if (!tokenTransfer) {
+            revert UniswapV1Exchange__TokenTransferFailed(address(this), msg.sender, tokenAvailableToWithdraw);
+        }
+
+        return (ethAvailableToWithdraw, tokenAvailableToWithdraw);
     }
 
     //////////////////////////////////////////////
