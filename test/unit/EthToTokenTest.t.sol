@@ -18,7 +18,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
     ////////////////////////////////////////
     function test__ethToTokenInputRevertIfEthSoldAmountIsZero() public fundAuto(0, 0) {
         vm.startPrank(alice);
-        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
         exchange.ethToTokenInputExposed(0, 1 ether, block.timestamp, alice, alice);
         vm.stopPrank();
     }
@@ -225,7 +225,7 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.deal(alice, maxEth);
 
         vm.startPrank(alice);
-        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
         exchange.ethToTokenOutputExposed(0, tokensBought, block.timestamp, alice, alice);
         vm.stopPrank();
     }

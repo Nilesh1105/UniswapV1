@@ -42,4 +42,14 @@ contract UniswapV1ExchangeHarness is UniswapV1Exchange {
     ) external payable returns (uint256) {
         return _ethToTokenOutput(_maxEth, _tokensBought, _deadline, _sender, _recipient);
     }
+
+    function tokenToEthInputExposed(
+        uint256 _maxTokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient
+    ) external returns (uint256) {
+        return _tokenToEthInput(_maxTokenToSell, _minEthToBuy, _deadline, _buyer, _recipient);
+    }
 }

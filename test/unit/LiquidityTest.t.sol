@@ -529,7 +529,7 @@ contract LiquidityTest is UniswapV1ExchangeTest {
     function test__withdrawLiquidityRevertsIfMinEthIsZero() public {
         vm.prank(alice);
 
-        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
 
         exchange.withdrawLiquidity(1 ether, 0, 1, block.timestamp);
     }
@@ -537,7 +537,7 @@ contract LiquidityTest is UniswapV1ExchangeTest {
     function test__withdrawLiquidityRevertsIfMinTokensIsZero() public {
         vm.prank(alice);
 
-        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
 
         exchange.withdrawLiquidity(1 ether, 1, 0, block.timestamp);
     }

@@ -11,7 +11,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     //Errors                              //
     ////////////////////////////////////////
     error UniswapV1Exchange__TokenAddressIsZero();
-    error UniswapV1Exchange__AmountIsNotZero();
+    error UniswapV1Exchange__AmountIsZero();
     error UniswapV1Exchange__ReserveAmountIsZero(uint256 inputReserve, uint256 outputReserve);
     error UniswapV1Exchange__InsufficientTokensBought(uint256 tokensBought, uint256 minTokens);
     error UniswapV1Exchange__DeadlineIsPassed(uint256 _deadline, uint256 blockTimestamp);
@@ -66,7 +66,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     ////////////////////////////////////////
     modifier checkAmountIsNotZero(uint256 _amount) {
         if (_amount == 0) {
-            revert UniswapV1Exchange__AmountIsNotZero();
+            revert UniswapV1Exchange__AmountIsZero();
         }
         _;
     }
@@ -471,6 +471,13 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         uint256 tokenReserve = i_token.balanceOf(address(this)); //OutputReserve
 
         return _getOutputPrice(_tokensBought, ethReserve, tokenReserve);
+    }
+
+    function getTokenToEthInputPrice(uint256 _tokenToSell) external view returns (uint256) {
+        uint256 tokenReserve = i_token.balanceOf(address(this));
+        uint256 ethReserve = address(this).balance;
+
+        return _getInputPrice(_tokenToSell, tokenReserve, ethReserve);
     }
 
     function getTokenAddress() external view returns (address) {

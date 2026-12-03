@@ -116,7 +116,7 @@ contract UniswapV1ExchangeTest is Test {
     //_getInputPrice                      //
     ////////////////////////////////////////
     function test__getInputPriceRevertsIfInputAmountIsZero() public {
-        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
         exchange.getInputPriceExposed(0, ethReserve, tokenReserve);
     }
 
@@ -153,7 +153,7 @@ contract UniswapV1ExchangeTest is Test {
     //_getOutputPrice                     //
     ////////////////////////////////////////
     function test__getOutputPriceRevertsIfOutputAmountIsZero() public {
-        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsNotZero.selector);
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
         exchange.getOutputPriceExposed(0, ethReserve, tokenReserve);
     }
 
