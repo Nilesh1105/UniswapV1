@@ -41,6 +41,8 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     );
     error UniswapV1Exchange__LpTokenSupplyIsZero();
     error UniswapV1Exchange__LpTokensToWithdrawIsZero();
+    error UniswapV1Exchange__InsufficientEthBought(uint256 minEthToBuy, uint256 actualEthBought);
+    error UniswapV1Exchange__InsufficientEthReserve(uint256 ethReserve, uint256 minEthToBuy);
 
     ////////////////////////////////////////
     //Events                              //
@@ -49,6 +51,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     event LiquidityAdded(
         address indexed sender, address to, address tokenAddress, uint256 ethAmount, uint256 tokensAmount
     );
+    event EthPurchase(address indexed buyer, address indexed recipient, uint256 tokenSold, uint256 ethBought);
 
     ////////////////////////////////////////
     //State Variables                     //
@@ -199,6 +202,48 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         return actualEthSold;
     }
 
+    function _tokenToEthInput(
+        uint256 _maxTokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient
+    )
+        internal
+        checkAmountIsNotZero(_minEthToBuy)
+        checkDeadlineIsNotPassed(_deadline)
+        checkAddressIsNotZero(_buyer)
+        checkAddressIsNotZero(_recipient)
+        returns (uint256)
+    {
+        uint256 tokenReserve = i_token.balanceOf(address(this)); //InputReserve
+        uint256 ethReserve = address(this).balance; //OutputReserve
+
+        if (_minEthToBuy >= ethReserve) {
+            revert UniswapV1Exchange__InsufficientEthReserve(ethReserve, _minEthToBuy);
+        }
+
+        uint256 actualEthBought = _getInputPrice(_maxTokenToSell, tokenReserve, ethReserve);
+
+        if (actualEthBought < _minEthToBuy) {
+            revert UniswapV1Exchange__InsufficientEthBought(_minEthToBuy, actualEthBought);
+        }
+
+        bool tokenTransfer = i_token.transferFrom(_buyer, address(this), _maxTokenToSell);
+        if (!tokenTransfer) {
+            revert UniswapV1Exchange__TokenTransferFailed(_buyer, address(this), _maxTokenToSell);
+        }
+
+        (bool ethTransfer,) = _recipient.call{value: actualEthBought}("");
+        if (!ethTransfer) {
+            revert UniswapV1Exchange__EthTransferFailed(_recipient, actualEthBought);
+        }
+
+        emit EthPurchase(_buyer, _recipient, _maxTokenToSell, actualEthBought);
+
+        return actualEthBought;
+    }
+
     ////////////////////////////////////////
     //External & Public Functions         //
     ////////////////////////////////////////
@@ -236,6 +281,22 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         returns (uint256)
     {
         return _ethToTokenOutput(msg.value, _tokensBought, _deadline, msg.sender, _recipient);
+    }
+
+    function tokenToEthInputSwap(uint256 _maxTokenToSell, uint256 _minEth, uint256 _deadline)
+        external
+        nonReentrant
+        returns (uint256)
+    {
+        return _tokenToEthInput(_maxTokenToSell, _minEth, _deadline, msg.sender, msg.sender);
+    }
+
+    function tokenToEthInputTransfer(uint256 _maxTokenToSell, uint256 _minEth, uint256 _deadline, address _recipient)
+        public
+        nonReentrant
+        returns (uint256)
+    {
+        return _tokenToEthInput(_maxTokenToSell, _minEth, _deadline, msg.sender, _recipient);
     }
 
     function addLiquidity(uint256 _minLiquidity, uint256 _maxTokens, uint256 _deadline)
