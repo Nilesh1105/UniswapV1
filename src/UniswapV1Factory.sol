@@ -10,6 +10,8 @@ contract UniswapV1Factory {
     ////////////////////////////////////////
     error UniswapV1Factory__AddressIsZero();
     error UniswapV1Factory__ExchangeIsAlreadyCreated();
+    error UniswapV1Factory__LPTokenNameIsEmpty();
+    error UniswapV1Factory__LPTokenSymbolIsEmpty();
 
     ////////////////////////////////////////
     //State Variable                      //
@@ -35,6 +37,14 @@ contract UniswapV1Factory {
             revert UniswapV1Factory__AddressIsZero();
         }
 
+        if (bytes(_exchangeLpTokenName).length == 0) {
+            revert UniswapV1Factory__LPTokenNameIsEmpty();
+        }
+
+        if (bytes(_exchangeLpTokenSymbol).length == 0) {
+            revert UniswapV1Factory__LPTokenSymbolIsEmpty();
+        }
+
         if (s_tokenToExchange[_token] != address(0)) {
             revert UniswapV1Factory__ExchangeIsAlreadyCreated();
         }
@@ -43,7 +53,7 @@ contract UniswapV1Factory {
         address exchangeAddress = address(exchange);
         s_tokenToExchange[_token] = exchangeAddress;
         s_exchangeToToken[exchangeAddress] = _token;
-        s_idToToken[s_tokenCount] = _token;
+        s_idToToken.push(_token);
         s_tokenCount++;
 
         emit NewExchangeCreated(exchangeAddress, _token, s_tokenCount);
