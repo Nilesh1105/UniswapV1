@@ -542,6 +542,13 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         return _getInputPrice(_tokenToSell, tokenReserve, ethReserve);
     }
 
+    function getTokenToEthOutputPrice(uint256 _maxEthToSell) external view returns (uint256) {
+        uint256 tokenReserve = i_token.balanceOf(address(this));
+        uint256 ethReserve = address(this).balance;
+
+        return _getOutputPrice(_maxEthToSell, tokenReserve, ethReserve);
+    }
+
     function getTokenAddress() external view returns (address) {
         return address(i_token);
     }
