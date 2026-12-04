@@ -472,4 +472,133 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         assertEq(exchangeEthBalanceAfter, exchangeEthBalanceBefore + actualEthSold);
         assertEq(exchangeTokenBalanceAfter, exchangeTokenBalanceBefore - tokensBought);
     }
+
+    ////////////////////////////////////////
+    //_tokenToEthOutput                   //
+    ////////////////////////////////////////
+    function test__tokenToEthOutputReturnsExpectedAmount()
+        public
+        fundAuto(50 ether, 100000 ether)
+        fundAlice(10 ether, 30000 ether)
+    {
+        uint256 tokenReserve = token.balanceOf(address(exchange)); //InputReserve
+        uint256 ethReserve = address(exchange).balance; //OutputReserve
+        uint256 minEthToBuy = 5 ether;
+        uint256 maxTokenToSell = 12000 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 expectedAmount = (((tokenReserve * minEthToBuy) * 1000) / ((ethReserve - minEthToBuy) * 997)) + 1;
+
+        vm.startPrank(alice);
+        token.approve(address(exchange), maxTokenToSell);
+        uint256 actualAmount = exchange.tokenToEthOutputExposed(maxTokenToSell, minEthToBuy, deadline, alice, alice);
+        vm.stopPrank();
+
+        assertEq(actualAmount, expectedAmount);
+    }
+
+    function test__tokenToEthOutputEmitsEventAsExpected()
+        public
+        fundAuto(50 ether, 100000 ether)
+        fundAlice(10 ether, 30000 ether)
+    {
+        uint256 ethReserve = address(exchange).balance;
+        uint256 tokenReserve = token.balanceOf(address(exchange));
+        uint256 minEthToBuy = 5 ether;
+        uint256 maxTokenToSell = 12000 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 actualTokenSold = (((tokenReserve * minEthToBuy) * 1000) / ((ethReserve - minEthToBuy) * 997)) + 1;
+
+        vm.startPrank(alice);
+        token.approve(address(exchange), maxTokenToSell);
+        vm.expectEmit(true, true, false, true, address(exchange));
+        emit UniswapV1Exchange.EthPurchase(alice, alice, actualTokenSold, minEthToBuy);
+        exchange.tokenToEthOutputExposed(maxTokenToSell, minEthToBuy, deadline, alice, alice);
+        vm.stopPrank();
+    }
+
+    ////////////////////////////////////////
+    //tokenToEthOutputSwap                //
+    ////////////////////////////////////////
+    function test__tokenToEthOutputSwapExecutesSuccessfully()
+        public
+        fundAuto(50 ether, 100000 ether)
+        fundAlice(10 ether, 30000 ether)
+    {
+        uint256 minEthToBuy = 5 ether;
+        uint256 maxTokenToSell = 12000 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 exchangeEthReserveBefore = address(exchange).balance;
+        uint256 exchangeTokenReserveBefore = token.balanceOf(address(exchange));
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+
+        assertEq(exchangeEthReserveBefore, 50 ether);
+        assertEq(exchangeTokenReserveBefore, 100000 ether);
+        assertEq(aliceEthBalanceBefore, 10 ether);
+        assertEq(aliceTokenBalanceBefore, 30000 ether);
+
+        vm.startPrank(alice);
+        token.approve(address(exchange), maxTokenToSell);
+        uint256 actualTokenSold = exchange.tokenToEthOutputSwap(maxTokenToSell, minEthToBuy, deadline);
+        vm.stopPrank();
+
+        uint256 exchangeEthReserveAfter = address(exchange).balance;
+        uint256 exchangeTokenReserveAfter = token.balanceOf(address(exchange));
+        uint256 aliceEthBalanceAfter = alice.balance;
+        uint256 aliceTokenBalanceAfter = token.balanceOf(alice);
+
+        assertEq(exchangeEthReserveAfter, exchangeEthReserveBefore - minEthToBuy);
+        assertEq(exchangeTokenReserveAfter, exchangeTokenReserveBefore + actualTokenSold);
+        assertEq(aliceEthBalanceAfter, aliceEthBalanceBefore + minEthToBuy);
+        assertEq(aliceTokenBalanceAfter, aliceTokenBalanceBefore - actualTokenSold);
+    }
+
+    ////////////////////////////////////////
+    //tokenToEthOutputTransfer            //
+    ////////////////////////////////////////
+    function test__tokenToEthOutputTransferExecutesSuccessfully()
+        public
+        fundAuto(50 ether, 100000 ether)
+        fundAlice(10 ether, 30000 ether)
+    {
+        uint256 minEthToBuy = 5 ether;
+        uint256 maxTokenToSell = 12000 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 exchangeEthReserveBefore = address(exchange).balance;
+        uint256 exchangeTokenReserveBefore = token.balanceOf(address(exchange));
+        uint256 aliceEthBalanceBefore = alice.balance;
+        uint256 aliceTokenBalanceBefore = token.balanceOf(alice);
+        uint256 bobEthBalanceBefore = bob.balance;
+        uint256 bobTokenBalanceBefore = token.balanceOf(bob);
+
+        assertEq(exchangeEthReserveBefore, 50 ether);
+        assertEq(exchangeTokenReserveBefore, 100000 ether);
+        assertEq(aliceEthBalanceBefore, 10 ether);
+        assertEq(aliceTokenBalanceBefore, 30000 ether);
+        assertEq(bobEthBalanceBefore, 0);
+        assertEq(bobTokenBalanceBefore, 0);
+
+        vm.startPrank(alice);
+        token.approve(address(exchange), maxTokenToSell);
+        uint256 actualTokenSold = exchange.tokenToEthOutputTransfer(maxTokenToSell, minEthToBuy, deadline, bob);
+        vm.stopPrank();
+
+        uint256 exchangeEthReserveAfter = address(exchange).balance;
+        uint256 exchangeTokenReserveAfter = token.balanceOf(address(exchange));
+        uint256 aliceEthBalanceAfter = alice.balance;
+        uint256 aliceTokenBalanceAfter = token.balanceOf(alice);
+        uint256 bobEthBalanceAfter = bob.balance;
+        uint256 bobTokenBalanceAfter = token.balanceOf(bob);
+
+        assertEq(exchangeEthReserveAfter, exchangeEthReserveBefore - minEthToBuy);
+        assertEq(exchangeTokenReserveAfter, exchangeTokenReserveBefore + actualTokenSold);
+        assertEq(aliceEthBalanceAfter, aliceEthBalanceBefore);
+        assertEq(aliceTokenBalanceAfter, aliceTokenBalanceBefore - actualTokenSold);
+        assertEq(bobEthBalanceAfter, minEthToBuy);
+        assertEq(bobTokenBalanceAfter, 0);
+    }
 }

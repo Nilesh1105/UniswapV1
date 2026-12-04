@@ -52,4 +52,14 @@ contract UniswapV1ExchangeHarness is UniswapV1Exchange {
     ) external returns (uint256) {
         return _tokenToEthInput(_maxTokenToSell, _minEthToBuy, _deadline, _buyer, _recipient);
     }
+
+    function tokenToEthOutputExposed(
+        uint256 _maxTokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient
+    ) external returns (uint256) {
+        return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, _buyer, _recipient);
+    }
 }

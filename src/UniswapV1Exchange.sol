@@ -43,6 +43,9 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     error UniswapV1Exchange__LpTokensToWithdrawIsZero();
     error UniswapV1Exchange__InsufficientEthBought(uint256 minEthToBuy, uint256 actualEthBought);
     error UniswapV1Exchange__InsufficientEthReserve(uint256 ethReserve, uint256 minEthToBuy);
+    error UniswapV1Exchange__ActualTokensSoldIsMoreThanTokenToSellLimit(
+        uint256 actualTokensSold, uint256 tokenToSellLimit
+    );
 
     ////////////////////////////////////////
     //Events                              //
@@ -265,15 +268,15 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
             revert UniswapV1Exchange__InsufficientEthReserve(ethReserve, _minEthToBuy);
         }
 
-        uint256 actualTokenBought = _getOutputPrice(_minEthToBuy, tokenReserve, ethReserve);
+        uint256 actualTokenSold = _getOutputPrice(_minEthToBuy, tokenReserve, ethReserve);
 
-        if (actualTokenBought < _maxTokenToSell) {
-            revert UniswapV1Exchange__InsufficientTokensBought(actualTokenBought, _maxTokenToSell);
+        if (_maxTokenToSell < actualTokenSold) {
+            revert UniswapV1Exchange__ActualTokensSoldIsMoreThanTokenToSellLimit(actualTokenSold, _maxTokenToSell);
         }
 
-        (bool tokenTransfer) = i_token.transferFrom(_buyer, address(this), actualTokenBought);
+        (bool tokenTransfer) = i_token.transferFrom(_buyer, address(this), actualTokenSold);
         if (!tokenTransfer) {
-            revert UniswapV1Exchange__TokenTransferFailed(_buyer, address(this), actualTokenBought);
+            revert UniswapV1Exchange__TokenTransferFailed(_buyer, address(this), actualTokenSold);
         }
 
         (bool ethTransfer,) = _recipient.call{value: _minEthToBuy}("");
@@ -281,7 +284,9 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
             revert UniswapV1Exchange__EthTransferFailed(address(this), _recipient, _minEthToBuy);
         }
 
-        return actualTokenBought;
+        emit EthPurchase(_buyer, _recipient, actualTokenSold, _minEthToBuy);
+
+        return actualTokenSold;
     }
 
     ////////////////////////////////////////
@@ -341,6 +346,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
 
     function tokenToEthOutputSwap(uint256 _maxTokenToSell, uint256 _minEthToBuy, uint256 _deadline)
         external
+        nonReentrant
         returns (uint256)
     {
         return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, msg.sender, msg.sender);
@@ -351,7 +357,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         uint256 _minEthToBuy,
         uint256 _deadline,
         address _recipient
-    ) external returns (uint256) {
+    ) public nonReentrant returns (uint256) {
         return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, msg.sender, _recipient);
     }
 
