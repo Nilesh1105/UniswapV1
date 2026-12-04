@@ -350,7 +350,7 @@ contract TokenToEthTest is UniswapV1ExchangeTest {
 
         vm.startPrank(alice);
         vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
-        exchange.tokenToEthOutputExposed(0, 0 ether, deadline, alice, alice);
+        exchange.tokenToEthOutputExposed(0, minEthToBuy, deadline, alice, alice);
         vm.stopPrank();
     }
 
