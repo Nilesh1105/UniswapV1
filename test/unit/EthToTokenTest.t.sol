@@ -376,7 +376,10 @@ contract EthToTokenTest is UniswapV1ExchangeTest {
         vm.startPrank(address(rejectEth));
         vm.expectRevert(
             abi.encodeWithSelector(
-                UniswapV1Exchange.UniswapV1Exchange__EthTransferFailed.selector, address(rejectEth), ethToRefund
+                UniswapV1Exchange.UniswapV1Exchange__EthTransferFailed.selector,
+                address(exchange),
+                address(rejectEth),
+                ethToRefund
             )
         );
         exchange.ethToTokenOutputSwap{value: maxEth}(tokensBought, block.timestamp);

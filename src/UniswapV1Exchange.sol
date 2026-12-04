@@ -13,19 +13,19 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     error UniswapV1Exchange__TokenAddressIsZero();
     error UniswapV1Exchange__AmountIsZero();
     error UniswapV1Exchange__ReserveAmountIsZero(uint256 inputReserve, uint256 outputReserve);
-    error UniswapV1Exchange__InsufficientTokensBought(uint256 tokensBought, uint256 minTokens);
+    error UniswapV1Exchange__InsufficientTokensBought(uint256 tokensBought, uint256 actualTokenAmount);
     error UniswapV1Exchange__DeadlineIsPassed(uint256 _deadline, uint256 blockTimestamp);
     error UniswapV1Exchange__SenderAddressIsZero();
     error UniswapV1Exchange__RecipientAddressShouldNotZero(address _recipient);
     error UniswapV1Exchange__EthSoldLimitExceed(uint256 maxEth, uint256 actualEthSold);
-    error UniswapV1Exchange__EthTransferFailed(address _to, uint256 ethAmount);
+    error UniswapV1Exchange__EthTransferFailed(address _from, address _to, uint256 ethAmount);
     error UniswapV1Exchange__EthSoldAmountIsMoreThanEthReserve(uint256 ethSold, uint256 ethReserve);
     error UniswapV1Exchange__MaxEthIsMoreThanEthReserve(uint256 maxEth, uint256 ethReserve);
     error UniswapV1Exchange__LPTokenNameIsEmpty();
     error UniswapV1Exchange__LPTokenSymbolIsEmpty();
     error UniswapV1Exchange__EthValueMustBeMoreThanZero();
     error UniswapV1Exchange__TokensValueMustBeMoreThanZero();
-    error UniswapV1Exchange__TokenTransferFailed(address _from, address _to, uint256 tokensToAdd);
+    error UniswapV1Exchange__TokenTransferFailed(address _from, address _to, uint256 tokensToTransfer);
     error UniswapV1Exchange__RequiredTokensIsLessThanAllowedTokens(uint256 actualTokensToAdd, uint256 tokensToAdd);
     error UniswapV1Exchange__InsufficientEthAmount(uint256 ethAmount);
     error UniswapV1Exchange__MinLiquidityIsZero();
@@ -187,7 +187,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
             (bool ethTransfer,) = _sender.call{value: ethRefund}("");
 
             if (!ethTransfer) {
-                revert UniswapV1Exchange__EthTransferFailed(_sender, ethRefund);
+                revert UniswapV1Exchange__EthTransferFailed(address(this), _sender, ethRefund);
             }
         }
 
@@ -236,12 +236,52 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
 
         (bool ethTransfer,) = _recipient.call{value: actualEthBought}("");
         if (!ethTransfer) {
-            revert UniswapV1Exchange__EthTransferFailed(_recipient, actualEthBought);
+            revert UniswapV1Exchange__EthTransferFailed(address(this), _recipient, actualEthBought);
         }
 
         emit EthPurchase(_buyer, _recipient, _maxTokenToSell, actualEthBought);
 
         return actualEthBought;
+    }
+
+    function _tokenToEthOutput(
+        uint256 _maxTokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient
+    )
+        internal
+        checkAmountIsNotZero(_maxTokenToSell)
+        checkDeadlineIsNotPassed(_deadline)
+        checkAddressIsNotZero(_buyer)
+        checkAddressIsNotZero(_recipient)
+        returns (uint256)
+    {
+        uint256 tokenReserve = i_token.balanceOf(address(this)); //InputReserve
+        uint256 ethReserve = address(this).balance; //TokenReserve
+
+        if (ethReserve <= _minEthToBuy) {
+            revert UniswapV1Exchange__InsufficientEthReserve(ethReserve, _minEthToBuy);
+        }
+
+        uint256 actualTokenBought = _getOutputPrice(_minEthToBuy, tokenReserve, ethReserve);
+
+        if (actualTokenBought < _maxTokenToSell) {
+            revert UniswapV1Exchange__InsufficientTokensBought(actualTokenBought, _maxTokenToSell);
+        }
+
+        (bool tokenTransfer) = i_token.transferFrom(_buyer, address(this), actualTokenBought);
+        if (!tokenTransfer) {
+            revert UniswapV1Exchange__TokenTransferFailed(_buyer, address(this), actualTokenBought);
+        }
+
+        (bool ethTransfer,) = _recipient.call{value: _minEthToBuy}("");
+        if (!ethTransfer) {
+            revert UniswapV1Exchange__EthTransferFailed(address(this), _recipient, _minEthToBuy);
+        }
+
+        return actualTokenBought;
     }
 
     ////////////////////////////////////////
@@ -297,6 +337,22 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         returns (uint256)
     {
         return _tokenToEthInput(_maxTokenToSell, _minEth, _deadline, msg.sender, _recipient);
+    }
+
+    function tokenToEthOutputSwap(uint256 _maxTokenToSell, uint256 _minEthToBuy, uint256 _deadline)
+        external
+        returns (uint256)
+    {
+        return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, msg.sender, msg.sender);
+    }
+
+    function tokenToEthOutputTransfer(
+        uint256 _maxTokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _deadline,
+        address _recipient
+    ) external returns (uint256) {
+        return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, msg.sender, _recipient);
     }
 
     function addLiquidity(uint256 _minLiquidity, uint256 _maxTokens, uint256 _deadline)
@@ -415,7 +471,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
 
         (bool ethTransfer,) = msg.sender.call{value: ethAvailableToWithdraw}("");
         if (!ethTransfer) {
-            revert UniswapV1Exchange__EthTransferFailed(msg.sender, ethAvailableToWithdraw);
+            revert UniswapV1Exchange__EthTransferFailed(address(this), msg.sender, ethAvailableToWithdraw);
         }
 
         bool tokenTransfer = i_token.transfer(msg.sender, tokenAvailableToWithdraw);

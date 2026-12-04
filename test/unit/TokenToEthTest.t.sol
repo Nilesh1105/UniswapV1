@@ -287,7 +287,9 @@ contract TokenToEthTest is UniswapV1ExchangeTest {
         vm.startPrank(alice);
         token.approve(address(exchange), tokenToSell);
         vm.expectRevert(
-            abi.encodeWithSelector(UniswapV1Exchange.UniswapV1Exchange__EthTransferFailed.selector, receiver, ethBought)
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__EthTransferFailed.selector, address(exchange), receiver, ethBought
+            )
         );
         exchange.tokenToEthInputExposed(tokenToSell, 1e9, block.timestamp, alice, address(receiver));
         vm.stopPrank();
