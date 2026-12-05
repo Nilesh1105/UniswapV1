@@ -19,7 +19,7 @@ contract UniswapV1Factory {
     uint256 private s_tokenCount;
     mapping(address _token => address _exchange) private s_tokenToExchange;
     mapping(address _exchange => address _token) private s_exchangeToToken;
-    address[] private s_idToToken;
+    mapping(uint256 _id => address _token) private s_idToToken;
 
     ////////////////////////////////////////
     //Event                               //
@@ -49,11 +49,12 @@ contract UniswapV1Factory {
             revert UniswapV1Factory__ExchangeIsAlreadyCreated();
         }
 
-        UniswapV1Exchange exchange = new UniswapV1Exchange(_token, _exchangeLpTokenName, _exchangeLpTokenSymbol);
+        UniswapV1Exchange exchange =
+            new UniswapV1Exchange(address(this), _token, _exchangeLpTokenName, _exchangeLpTokenSymbol);
         address exchangeAddress = address(exchange);
         s_tokenToExchange[_token] = exchangeAddress;
         s_exchangeToToken[exchangeAddress] = _token;
-        s_idToToken.push(_token);
+        s_idToToken[s_tokenCount] = _token;
         s_tokenCount++;
 
         emit NewExchangeCreated(exchangeAddress, _token, s_tokenCount);

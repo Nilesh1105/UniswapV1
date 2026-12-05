@@ -4,6 +4,7 @@ pragma solidity ^0.8.20;
 
 import {ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {UniswapV1Factory} from "./UniswapV1Factory.sol";
 import {console} from "forge-std/Test.sol";
 
 contract UniswapV1Exchange is ERC20, ReentrancyGuard {
@@ -46,6 +47,8 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     error UniswapV1Exchange__ActualTokensSoldIsMoreThanTokenToSellLimit(
         uint256 actualTokensSold, uint256 tokenToSellLimit
     );
+    error UniswapV1Exchange__FactoryAddressIsZero();
+    error UniswapV1Exchange__InvalidExchangeAddress();
 
     ////////////////////////////////////////
     //Events                              //
@@ -60,6 +63,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     //State Variables                     //
     ////////////////////////////////////////
     IERC20 private immutable i_token;
+    UniswapV1Factory private immutable i_factory;
 
     uint256 private constant FEES = 997;
     uint256 private constant FEES_PRECISION = 1000;
@@ -95,12 +99,23 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         _;
     }
 
+    modifier checkExchangeIsValid(address _exchangeAddr) {
+        if (_exchangeAddr == address(0) || i_factory.getTokenAddress(_exchangeAddr) == address(0)) {
+            revert UniswapV1Exchange__InvalidExchangeAddress();
+        }
+        _;
+    }
+
     ////////////////////////////////////////
     //Functions                           //
     ////////////////////////////////////////
-    constructor(address _token, string memory _lpTokenName, string memory _lpTokenSymbol)
+    constructor(address _factory, address _token, string memory _lpTokenName, string memory _lpTokenSymbol)
         ERC20(_lpTokenName, _lpTokenSymbol)
     {
+        if (_factory == address(0)) {
+            revert UniswapV1Exchange__FactoryAddressIsZero();
+        }
+
         if (_token == address(0)) {
             revert UniswapV1Exchange__TokenAddressIsZero();
         }
@@ -113,6 +128,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
             revert UniswapV1Exchange__LPTokenSymbolIsEmpty();
         }
 
+        i_factory = UniswapV1Factory(_factory);
         i_token = IERC20(_token);
     }
 
@@ -289,6 +305,45 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         return actualTokenSold;
     }
 
+    function _tokenToTokenInput(
+        uint256 _tokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _minTokenToBuy,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient,
+        address _exchangeAddr
+    )
+        internal
+        checkAmountIsNotZero(_tokenToSell)
+        checkAmountIsNotZero(_minEthToBuy)
+        checkAmountIsNotZero(_minTokenToBuy)
+        checkDeadlineIsNotPassed(_deadline)
+        checkAddressIsNotZero(_buyer)
+        checkAddressIsNotZero(_recipient)
+        checkExchangeIsValid(_exchangeAddr)
+        returns (uint256)
+    {
+        uint256 tokenReserve = i_token.balanceOf(address(this)); //ExchangeA Input Reserve
+        uint256 ethReserve = address(this).balance; //ExchangeA Output Reserve
+        uint256 actualEthBought = _getInputPrice(_tokenToSell, tokenReserve, ethReserve);
+
+        if (actualEthBought < _minEthToBuy) {
+            revert UniswapV1Exchange__InsufficientEthBought(_minEthToBuy, actualEthBought);
+        }
+
+        bool tokenTransfer = i_token.transferFrom(_buyer, address(this), _tokenToSell);
+        if (!tokenTransfer) {
+            revert UniswapV1Exchange__TokenTransferFailed(_buyer, address(this), _tokenToSell);
+        }
+
+        uint256 actualTokenBought = UniswapV1Exchange(_exchangeAddr).ethToTokenInputTransfer{value: actualEthBought}(
+            _minTokenToBuy, _deadline, _recipient
+        );
+
+        return actualTokenBought;
+    }
+
     ////////////////////////////////////////
     //External & Public Functions         //
     ////////////////////////////////////////
@@ -359,6 +414,31 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         address _recipient
     ) public nonReentrant returns (uint256) {
         return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, msg.sender, _recipient);
+    }
+
+    function tokenToTokenInputSwap(
+        uint256 _tokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _minTokenToBuy,
+        uint256 _deadline,
+        address _exchangeAddr
+    ) external nonReentrant returns (uint256) {
+        return _tokenToTokenInput(
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, msg.sender, _exchangeAddr
+        );
+    }
+
+    function tokenToTokenInputTransfer(
+        uint256 _tokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _minTokenToBuy,
+        uint256 _deadline,
+        address _recipient,
+        address _exchangeAddr
+    ) external nonReentrant returns (uint256) {
+        return _tokenToTokenInput(
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, _recipient, _exchangeAddr
+        );
     }
 
     function addLiquidity(uint256 _minLiquidity, uint256 _maxTokens, uint256 _deadline)
@@ -547,6 +627,10 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         uint256 ethReserve = address(this).balance;
 
         return _getOutputPrice(_maxEthToSell, tokenReserve, ethReserve);
+    }
+
+    function getFactoryAddress() external view returns (address) {
+        return address(i_factory);
     }
 
     function getTokenAddress() external view returns (address) {

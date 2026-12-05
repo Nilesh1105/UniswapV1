@@ -3,6 +3,7 @@
 pragma solidity ^0.8.20;
 
 import {console} from "forge-std/Test.sol";
+import {UniswapV1Factory} from "../../src/UniswapV1Exchange.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
 import {ERC20MockFailed} from "../mocks/ERC20MockFailed.sol";
 import {UniswapV1ExchangeHarness} from "./UniswapV1ExchangeHarness.sol";
@@ -250,8 +251,9 @@ contract TokenToEthTest is UniswapV1ExchangeTest {
     }
 
     function test__tokenToEthInputRevertsIfTokenTransferFailed() public {
+        UniswapV1Factory factory = new UniswapV1Factory();
         ERC20MockFailed failedToken = new ERC20MockFailed();
-        UniswapV1ExchangeHarness failedExchange = new UniswapV1ExchangeHarness(address(failedToken));
+        UniswapV1ExchangeHarness failedExchange = new UniswapV1ExchangeHarness(address(factory), address(failedToken));
 
         vm.deal(address(failedExchange), 10 ether);
         failedToken.mint(address(failedExchange), 20000 ether);
@@ -468,8 +470,9 @@ contract TokenToEthTest is UniswapV1ExchangeTest {
     }
 
     function test__tokenToEthOutputRevertsIfTokenTransferFailed() public {
+        UniswapV1Factory factory = new UniswapV1Factory();
         ERC20MockFailed failedToken = new ERC20MockFailed();
-        UniswapV1ExchangeHarness failedExchange = new UniswapV1ExchangeHarness(address(failedToken));
+        UniswapV1ExchangeHarness failedExchange = new UniswapV1ExchangeHarness(address(factory), address(failedToken));
 
         uint256 _failedExchangeTokenReserve = 20000 ether;
         uint256 _failedExchangeEthReserve = 10 ether;

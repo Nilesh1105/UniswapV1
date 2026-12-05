@@ -4,10 +4,12 @@ pragma solidity ^0.8.20;
 
 import {Test, console} from "forge-std/Test.sol";
 import {ERC20Mock} from "@openzeppelin/contracts/mocks/token/ERC20Mock.sol";
+import {UniswapV1Factory} from "../../src/UniswapV1Factory.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
 import {UniswapV1ExchangeHarness} from "./UniswapV1ExchangeHarness.sol";
 
 contract UniswapV1ExchangeTest is Test {
+    UniswapV1Factory public factory;
     UniswapV1ExchangeHarness public exchange;
     ERC20Mock public token;
     RejectEth public rejectEth;
@@ -18,9 +20,8 @@ contract UniswapV1ExchangeTest is Test {
 
     function setUp() public {
         token = new ERC20Mock();
-        exchange = new UniswapV1ExchangeHarness(address(token));
-        // vm.deal(address(exchange), ethReserve);
-        // token.mint(address(exchange), tokenReserve);
+        factory = new UniswapV1Factory();
+        exchange = new UniswapV1ExchangeHarness(address(factory), address(token));
     }
 
     modifier fundAuto(uint256 _ethReserve, uint256 _tokenReserve) {
@@ -99,17 +100,17 @@ contract UniswapV1ExchangeTest is Test {
 
     function test__constructorRevertsIfTokenAddressIsZero() public {
         vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__TokenAddressIsZero.selector);
-        new UniswapV1ExchangeHarness(address(0));
+        new UniswapV1ExchangeHarness(address(1), address(0));
     }
 
     function test__constructorRevertsIfLPTokenNameIsEmpty() public {
         vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__LPTokenNameIsEmpty.selector);
-        new UniswapV1Exchange(address(1), "", "LP");
+        new UniswapV1Exchange(address(2), address(1), "", "LP");
     }
 
     function test__constructorRevertsIfLPTokenSymbolIsEmpty() public {
         vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__LPTokenSymbolIsEmpty.selector);
-        new UniswapV1Exchange(address(1), "LPToken", "");
+        new UniswapV1Exchange(address(2), address(1), "LPToken", "");
     }
 
     ////////////////////////////////////////

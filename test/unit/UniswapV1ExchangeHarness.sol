@@ -2,10 +2,88 @@
 
 pragma solidity ^0.8.20;
 
+import {UniswapV1Factory} from "../../src/UniswapV1Factory.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
 
+contract UniswapV1FactoryHarness {
+    ////////////////////////////////////////
+    //Error                               //
+    ////////////////////////////////////////
+    error UniswapV1FactoryHarness__AddressIsZero();
+    error UniswapV1FactoryHarness__ExchangeIsAlreadyCreated();
+    error UniswapV1FactoryHarness__LPTokenNameIsEmpty();
+    error UniswapV1FactoryHarness__LPTokenSymbolIsEmpty();
+
+    ////////////////////////////////////////
+    //State Variable                      //
+    ////////////////////////////////////////
+    uint256 private s_tokenCount;
+    mapping(address _token => address _exchange) private s_tokenToExchange;
+    mapping(address _exchange => address _token) private s_exchangeToToken;
+    mapping(uint256 _id => address _token) private s_idToToken;
+
+    ////////////////////////////////////////
+    //Event                               //
+    ////////////////////////////////////////
+    event NewExchangeCreated(address indexed exchangeAddress, address indexed token, uint256 indexed exchangeId);
+
+    ////////////////////////////////////////
+    //External & Public Functions         //
+    ////////////////////////////////////////
+    function createExchange(address _token, string memory _exchangeLpTokenName, string memory _exchangeLpTokenSymbol)
+        external
+        returns (address)
+    {
+        if (_token == address(0)) {
+            revert UniswapV1FactoryHarness__AddressIsZero();
+        }
+
+        if (bytes(_exchangeLpTokenName).length == 0) {
+            revert UniswapV1FactoryHarness__LPTokenNameIsEmpty();
+        }
+
+        if (bytes(_exchangeLpTokenSymbol).length == 0) {
+            revert UniswapV1FactoryHarness__LPTokenSymbolIsEmpty();
+        }
+
+        if (s_tokenToExchange[_token] != address(0)) {
+            revert UniswapV1FactoryHarness__ExchangeIsAlreadyCreated();
+        }
+
+        UniswapV1ExchangeHarness exchange = new UniswapV1ExchangeHarness(address(this), _token);
+        address exchangeAddress = address(exchange);
+        s_tokenToExchange[_token] = exchangeAddress;
+        s_exchangeToToken[exchangeAddress] = _token;
+        s_idToToken[s_tokenCount] = _token;
+        s_tokenCount++;
+
+        emit NewExchangeCreated(exchangeAddress, _token, s_tokenCount);
+
+        return address(exchange);
+    }
+
+    /////////////////////////////////////////////
+    //External & Public - View & Pure Functions//
+    /////////////////////////////////////////////
+    function getExchangeAddress(address _token) external view returns (address) {
+        return s_tokenToExchange[_token];
+    }
+
+    function getTokenAddress(address _exchange) external view returns (address) {
+        return s_exchangeToToken[_exchange];
+    }
+
+    function getExchangeCount() external view returns (uint256) {
+        return s_tokenCount;
+    }
+
+    function getIdToToken(uint256 _id) external view returns (address) {
+        return s_idToToken[_id];
+    }
+}
+
 contract UniswapV1ExchangeHarness is UniswapV1Exchange {
-    constructor(address _token) UniswapV1Exchange(_token, "LPToken", "LP") {}
+    constructor(address _factory, address _token) UniswapV1Exchange(_factory, _token, "LPToken", "LP") {}
 
     function getInputPriceExposed(uint256 _inputAmount, uint256 _inputReserve, uint256 _outputReserve)
         public
@@ -61,5 +139,19 @@ contract UniswapV1ExchangeHarness is UniswapV1Exchange {
         address _recipient
     ) external returns (uint256) {
         return _tokenToEthOutput(_maxTokenToSell, _minEthToBuy, _deadline, _buyer, _recipient);
+    }
+
+    function tokenToTokenInputExposed(
+        uint256 _tokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _minTokenToBuy,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient,
+        address _exchangeAddr
+    ) external returns (uint256) {
+        return _tokenToTokenInput(
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, _buyer, _recipient, _exchangeAddr
+        );
     }
 }

@@ -3,6 +3,7 @@
 pragma solidity ^0.8.20;
 
 import {Test, console} from "forge-std/Test.sol";
+import {UniswapV1Factory} from "../../src/UniswapV1Exchange.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Exchange.sol";
 import {ERC20MockFailed} from "../mocks/ERC20MockFailed.sol";
 import {UniswapV1ExchangeTest} from "./UniswapV1ExchangeTest.t.sol";
@@ -126,8 +127,10 @@ contract LiquidityTest is UniswapV1ExchangeTest {
     }
 
     function test__addLiquidityRevertsIfTokenTranferFailedWhenFirstLiquidityAddsSomeLiquidity() public {
+        UniswapV1Factory factory = new UniswapV1Factory();
         ERC20MockFailed failedToken = new ERC20MockFailed();
-        UniswapV1Exchange failedExchange = new UniswapV1Exchange(address(failedToken), "failedLpToken", "faileLP");
+        UniswapV1Exchange failedExchange =
+            new UniswapV1Exchange(address(factory), address(failedToken), "failedLpToken", "faileLP");
 
         uint256 ethTransfer = 10 ether;
         uint256 tokenTransfer = 20000 ether;
@@ -306,8 +309,10 @@ contract LiquidityTest is UniswapV1ExchangeTest {
     }
 
     function test__addLiquidityRevertsIfTokenTransferFailedWhenSubsequentLiquidityProviderAddsLiquidity() public {
+        UniswapV1Factory factory = new UniswapV1Factory();
         ERC20MockFailed failedToken = new ERC20MockFailed();
-        UniswapV1Exchange failedExchange = new UniswapV1Exchange(address(failedToken), "FailedLPToken", "FLP");
+        UniswapV1Exchange failedExchange =
+            new UniswapV1Exchange(address(factory), address(failedToken), "FailedLPToken", "FLP");
 
         uint256 ethToFundExchange = 10 ether;
         uint256 tokenToFundExchange = 20000 ether;
