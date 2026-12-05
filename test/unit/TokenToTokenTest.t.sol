@@ -200,4 +200,158 @@ contract TokenToTokenTest is Test {
         assertEq(bobTokenAReserveAfter, bobTokenAReserveBefore);
         assertEq(bobTokenBReserveAfter, bobTokenBReserveBefore + tokenBought);
     }
+
+    function test__tokenToTokenInputRevertsIfTokenToSellIsZero()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
+
+        exchangeA.tokenToTokenInputExposed(0, 1 ether, 1 ether, block.timestamp, alice, alice, address(exchangeB));
+    }
+
+    function test__tokenToTokenInputRevertsIfMinEthToBuyIsZero()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
+
+        exchangeA.tokenToTokenInputExposed(3000 ether, 0, 1 ether, block.timestamp, alice, alice, address(exchangeB));
+    }
+
+    function test__tokenToTokenInputRevertsIfMinTokenToBuyIsZero()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
+
+        exchangeA.tokenToTokenInputExposed(3000 ether, 1 ether, 0, block.timestamp, alice, alice, address(exchangeB));
+    }
+
+    function test__tokenToTokenInputRevertsIfDeadlineIsPassed()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.warp(block.timestamp + 10);
+        uint256 deadline = block.timestamp - 1;
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__DeadlineIsPassed.selector, deadline, block.timestamp
+            )
+        );
+
+        exchangeA.tokenToTokenInputExposed(3000 ether, 1 ether, 1 ether, deadline, alice, alice, address(exchangeB));
+    }
+
+    function test__tokenToTokenInputRevertsIfBuyerIsZero()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__SenderAddressIsZero.selector);
+
+        exchangeA.tokenToTokenInputExposed(
+            3000 ether, 1 ether, 1 ether, block.timestamp, address(0), alice, address(exchangeB)
+        );
+    }
+
+    function test__tokenToTokenInputRevertsIfRecipientIsZero()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__SenderAddressIsZero.selector);
+
+        exchangeA.tokenToTokenInputExposed(
+            3000 ether, 1 ether, 1 ether, block.timestamp, alice, address(0), address(exchangeB)
+        );
+    }
+
+    function test__tokenToTokenInputRevertsIfExchangeAddressIsZero()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__InvalidExchangeAddress.selector);
+
+        exchangeA.tokenToTokenInputExposed(3000 ether, 1 ether, 1 ether, block.timestamp, alice, alice, address(0));
+    }
+
+    function test__tokenToTokenInputRevertsIfExchangeIsNotRegistered()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+    {
+        address invalidExchange = makeAddr("invalidExchange");
+
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__InvalidExchangeAddress.selector);
+
+        exchangeA.tokenToTokenInputExposed(3000 ether, 1 ether, 1 ether, block.timestamp, alice, alice, invalidExchange);
+    }
+
+    function test__tokenToTokenInputRevertsIfInsufficientEthIsBought()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+        fundAlice(20 ether, 50000 ether, 50 ether)
+    {
+        uint256 tokenToSell = 3000 ether;
+        uint256 expectedEthBought = exchangeA.getInputPriceExposed(
+            tokenToSell, tokenA.balanceOf(address(exchangeA)), address(exchangeA).balance
+        );
+
+        uint256 minEthToBuy = expectedEthBought + 1;
+
+        vm.startPrank(alice);
+        tokenA.approve(address(exchangeA), tokenToSell);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__InsufficientEthBought.selector, minEthToBuy, expectedEthBought
+            )
+        );
+
+        exchangeA.tokenToTokenInputExposed(
+            tokenToSell, minEthToBuy, 1 ether, block.timestamp, alice, alice, address(exchangeB)
+        );
+        vm.stopPrank();
+    }
+
+    function test__tokenToTokenInputRevertsIfInsufficientTokensAreBought()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+        fundAlice(20 ether, 50000 ether, 50 ether)
+    {
+        uint256 tokenToSell = 3000 ether;
+        uint256 minEthToTransfer = 1 ether;
+        uint256 exchangeAEthreserve = address(exchangeA).balance;
+        uint256 exchangeATokenReserve = tokenA.balanceOf(address(exchangeA));
+        uint256 actualEthBought =
+            exchangeA.getInputPriceExposed(tokenToSell, exchangeATokenReserve, exchangeAEthreserve);
+
+        uint256 exchangeBEthReserve = address(exchangeB).balance; //InputReserve of ExchangeA
+        uint256 exchangeBTokenReserve = tokenB.balanceOf(address(exchangeB)); //OutputReserve of ExchangeA
+        uint256 actualTokenBought =
+            exchangeA.getInputPriceExposed(actualEthBought, exchangeBEthReserve, exchangeBTokenReserve); //minTokenToBuy
+        uint256 minTokenRequired = actualTokenBought + 1; //minTokenToBuy
+        vm.startPrank(alice);
+        tokenA.approve(address(exchangeA), tokenToSell);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__InsufficientTokensBought.selector,
+                actualTokenBought,
+                minTokenRequired
+            )
+        );
+        exchangeA.tokenToTokenInputExposed(
+            tokenToSell, minEthToTransfer, minTokenRequired, block.timestamp, alice, alice, address(exchangeB)
+        );
+        vm.stopPrank();
+    }
 }
