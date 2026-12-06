@@ -49,6 +49,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     );
     error UniswapV1Exchange__FactoryAddressIsZero();
     error UniswapV1Exchange__InvalidExchangeAddress();
+    error UniswapV1Exchange__ActualEthBoughtIsMoreThanMaxEthSoldLimit(uint256 actualEthBought, uint256 maxEthLimit);
 
     ////////////////////////////////////////
     //Events                              //
@@ -58,6 +59,14 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         address indexed sender, address to, address tokenAddress, uint256 ethAmount, uint256 tokensAmount
     );
     event EthPurchase(address indexed buyer, address indexed recipient, uint256 tokenSold, uint256 ethBought);
+    event TokenToTokenPurchase(
+        address indexed _buyer,
+        address indexed _recipient,
+        address indexed _exchange,
+        uint256 _tokenASold,
+        uint256 ethAmount,
+        uint256 _tokenBBought
+    );
 
     ////////////////////////////////////////
     //State Variables                     //
@@ -100,7 +109,10 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     }
 
     modifier checkExchangeIsValid(address _exchangeAddr) {
-        if (_exchangeAddr == address(0) || i_factory.getTokenAddress(_exchangeAddr) == address(0)) {
+        if (
+            _exchangeAddr == address(0) || i_factory.getTokenAddress(_exchangeAddr) == address(0)
+                || _exchangeAddr == address(this)
+        ) {
             revert UniswapV1Exchange__InvalidExchangeAddress();
         }
         _;
@@ -341,7 +353,49 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
             _minTokenToBuy, _deadline, _recipient
         );
 
+        emit TokenToTokenPurchase(_buyer, _recipient, _exchangeAddr, _tokenToSell, actualEthBought, actualTokenBought);
+
         return actualTokenBought;
+    }
+
+    function _tokenToTokenOutput(
+        uint256 _tokenBToBuy,
+        // uint256 _maxEthForTransaction, //I don't think we really need this in parameters, if both token amounts match then why use this?
+        uint256 _maxTokenAToSell,
+        uint256 _deadline,
+        address _buyer,
+        address _recipient,
+        address _exchangeAddr
+    )
+        internal
+        checkAmountIsNotZero(_tokenBToBuy)
+        // checkAmountIsNotZero(_maxEthForTransaction)
+        checkAmountIsNotZero(_maxTokenAToSell)
+        checkDeadlineIsNotPassed(_deadline)
+        checkAddressIsNotZero(_buyer)
+        checkAddressIsNotZero(_recipient)
+        checkExchangeIsValid(_exchangeAddr)
+        returns (uint256)
+    {
+        uint256 actualEthRequired = UniswapV1Exchange(_exchangeAddr).getEthToTokenOutputPrice(_tokenBToBuy);
+
+        uint256 actualTokenASold = getTokenToEthOutputPrice(actualEthRequired);
+        if (actualTokenASold > _maxTokenAToSell) {
+            revert UniswapV1Exchange__ActualTokensSoldIsMoreThanTokenToSellLimit(actualTokenASold, _maxTokenAToSell);
+        }
+
+        bool tokenTransfer = i_token.transferFrom(_buyer, address(this), actualTokenASold);
+        if (!tokenTransfer) {
+            revert UniswapV1Exchange__TokenTransferFailed(_buyer, address(this), actualTokenASold);
+        }
+
+        UniswapV1Exchange(_exchangeAddr).ethToTokenOutputTransfer{value: actualEthRequired}(
+            _tokenBToBuy, _deadline, _recipient
+        );
+
+        emit TokenToTokenPurchase(_buyer, _recipient, _exchangeAddr, actualTokenASold, actualEthRequired, _tokenBToBuy);
+
+        return actualTokenASold;
     }
 
     ////////////////////////////////////////
@@ -421,10 +475,11 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         uint256 _minEthToBuy,
         uint256 _minTokenToBuy,
         uint256 _deadline,
-        address _exchangeAddr
+        address _tokenAddress
     ) external nonReentrant returns (uint256) {
+        address exchangeAddress = i_factory.getExchangeAddress(_tokenAddress);
         return _tokenToTokenInput(
-            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, msg.sender, _exchangeAddr
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, msg.sender, exchangeAddress
         );
     }
 
@@ -434,11 +489,33 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         uint256 _minTokenToBuy,
         uint256 _deadline,
         address _recipient,
-        address _exchangeAddr
+        address _tokenAddress
     ) external nonReentrant returns (uint256) {
+        address exchangeAddress = i_factory.getExchangeAddress(_tokenAddress);
         return _tokenToTokenInput(
-            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, _recipient, _exchangeAddr
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, _recipient, exchangeAddress
         );
+    }
+
+    function tokenToTokenOutputSwap(
+        uint256 _tokenBToBuy,
+        uint256 _maxTokenAToSell,
+        uint256 _deadline,
+        address _tokenAddr
+    ) external nonReentrant returns (uint256) {
+        address exchangeAddr = i_factory.getExchangeAddress(_tokenAddr);
+        return _tokenToTokenOutput(_tokenBToBuy, _maxTokenAToSell, _deadline, msg.sender, msg.sender, exchangeAddr);
+    }
+
+    function tokenToTokenOutputTransfer(
+        uint256 _tokenBToBuy,
+        uint256 _maxTokenAToSell,
+        uint256 _deadline,
+        address _recipient,
+        address _tokenAddr
+    ) public nonReentrant returns (uint256) {
+        address exchangeAddr = i_factory.getExchangeAddress(_tokenAddr);
+        return _tokenToTokenOutput(_tokenBToBuy, _maxTokenAToSell, _deadline, msg.sender, _recipient, exchangeAddr);
     }
 
     function addLiquidity(uint256 _minLiquidity, uint256 _maxTokens, uint256 _deadline)
@@ -565,6 +642,8 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
             revert UniswapV1Exchange__TokenTransferFailed(address(this), msg.sender, tokenAvailableToWithdraw);
         }
 
+        // q - Event?
+
         return (ethAvailableToWithdraw, tokenAvailableToWithdraw);
     }
 
@@ -622,7 +701,7 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         return _getInputPrice(_tokenToSell, tokenReserve, ethReserve);
     }
 
-    function getTokenToEthOutputPrice(uint256 _maxEthToSell) external view returns (uint256) {
+    function getTokenToEthOutputPrice(uint256 _maxEthToSell) public view returns (uint256) {
         uint256 tokenReserve = i_token.balanceOf(address(this));
         uint256 ethReserve = address(this).balance;
 

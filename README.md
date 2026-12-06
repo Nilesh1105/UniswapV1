@@ -71,3 +71,5 @@ $ cast --help
 1. Liquidity Added
 2. Some Swaps happened
 3. Again Liquidity Added
+## event emission pending `withdrawLiquidity`
+## Inside the `_tokenToTokenInput` function, 2 events emitted. 2nd is not required which emits inside the function `ethToTokenInputTransfer`
