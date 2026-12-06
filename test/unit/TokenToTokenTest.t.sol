@@ -8,6 +8,7 @@ import {UniswapV1Factory} from "../../src/UniswapV1Factory.sol";
 import {UniswapV1Exchange} from "../../src/UniswapV1Factory.sol";
 import {UniswapV1ExchangeHarness, UniswapV1FactoryHarness} from "./UniswapV1ExchangeHarness.sol";
 import {UniswapV1ExchangeTest} from "./UniswapV1ExchangeTest.t.sol";
+import {ERC20MockFailed} from "../mocks/ERC20MockFailed.sol";
 
 contract TokenToTokenTest is Test {
     UniswapV1FactoryHarness public factory;
@@ -469,6 +470,146 @@ contract TokenToTokenTest is Test {
             alice, bob, exchangeAddr, expectedTokenASold, ethUsedInTransaction, tokenBToBuy
         );
         exchangeA.tokenToTokenOutputExposed(tokenBToBuy, maxTokenAToSell, deadline, alice, bob, exchangeAddr);
+        vm.stopPrank();
+    }
+
+    function test__tokenToTokenOutputRevertsIfTokenBToBuyIsZero()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
+
+        exchangeA.tokenToTokenOutputExposed(0, 21000 ether, block.timestamp, alice, alice, address(exchangeB));
+    }
+
+    function test__tokenToTokenOutputRevertsIfMaxTokenAToSellIsZero()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__AmountIsZero.selector);
+
+        exchangeA.tokenToTokenOutputExposed(15 ether, 0, block.timestamp, alice, alice, address(exchangeB));
+    }
+
+    function test__tokenToTokenOutputRevertsIfBuyerIsZero()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__SenderAddressIsZero.selector);
+
+        exchangeA.tokenToTokenOutputExposed(
+            15 ether, 21000 ether, block.timestamp, address(0), alice, address(exchangeB)
+        );
+    }
+
+    function test__tokenToTokenOutputRevertsIfRecipientIsZero()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__SenderAddressIsZero.selector);
+
+        exchangeA.tokenToTokenOutputExposed(
+            15 ether, 21000 ether, block.timestamp, alice, address(0), address(exchangeB)
+        );
+    }
+
+    function test__tokenToTokenOutputRevertsIfExchangeAddressIsZero()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__InvalidExchangeAddress.selector);
+
+        exchangeA.tokenToTokenOutputExposed(15 ether, 21000 ether, block.timestamp, alice, alice, address(0));
+    }
+
+    function test__tokenToTokenOutputRevertsIfExchangeIsNotRegistered()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        address invalidExchange = makeAddr("invalidExchange");
+
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__InvalidExchangeAddress.selector);
+
+        exchangeA.tokenToTokenOutputExposed(15 ether, 21000 ether, block.timestamp, alice, alice, invalidExchange);
+    }
+
+    function test__tokenToTokenOutputRevertsIfExchangeIsSame() public fundExchangeA(2000 ether, 4000000 ether) {
+        vm.expectRevert(UniswapV1Exchange.UniswapV1Exchange__InvalidExchangeAddress.selector);
+
+        exchangeA.tokenToTokenOutputExposed(15 ether, 21000 ether, block.timestamp, alice, alice, address(exchangeA));
+    }
+
+    function test__tokenToTokenOutputRevertsIfActualTokenASoldExceedsMaxLimit()
+        public
+        fundExchangeA(2000 ether, 4000000 ether)
+        fundExchangeB(4000 ether, 6000 ether)
+    {
+        uint256 tokenBToBuy = 15 ether;
+
+        uint256 actualEthRequired = exchangeB.getEthToTokenOutputPrice(tokenBToBuy);
+
+        uint256 actualTokenASold = exchangeA.getTokenToEthOutputPrice(actualEthRequired);
+
+        uint256 maxTokenAToSell = actualTokenASold - 1;
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__ActualTokensSoldIsMoreThanTokenToSellLimit.selector,
+                actualTokenASold,
+                maxTokenAToSell
+            )
+        );
+
+        exchangeA.tokenToTokenOutputExposed(
+            tokenBToBuy, maxTokenAToSell, block.timestamp, alice, alice, address(exchangeB)
+        );
+    }
+
+    function test__tokenToTokenOutputRevertsIfTokenTransferFailed() public {
+        ERC20MockFailed failedToken = new ERC20MockFailed();
+
+        UniswapV1ExchangeHarness failedExchangeA =
+            UniswapV1ExchangeHarness(factory.createExchange(address(failedToken), "UNI-FAILED", "UF"));
+
+        vm.deal(address(failedExchangeA), 100 ether);
+        failedToken.mint(address(failedExchangeA), 200000 ether);
+
+        vm.deal(address(exchangeB), 120 ether);
+        tokenB.mint(address(exchangeB), 240 ether);
+
+        uint256 tokenBToBuy = 10 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 actualEthRequired = exchangeB.getEthToTokenOutputPrice(tokenBToBuy);
+
+        uint256 actualTokenASold = failedExchangeA.getTokenToEthOutputPrice(actualEthRequired);
+
+        uint256 maxTokenAToSell = actualTokenASold;
+
+        failedToken.mint(alice, maxTokenAToSell);
+
+        vm.startPrank(alice);
+        failedToken.approve(address(failedExchangeA), maxTokenAToSell);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UniswapV1Exchange.UniswapV1Exchange__TokenTransferFailed.selector,
+                alice,
+                address(failedExchangeA),
+                actualTokenASold
+            )
+        );
+
+        failedExchangeA.tokenToTokenOutputExposed(
+            tokenBToBuy, maxTokenAToSell, deadline, alice, alice, address(exchangeB)
+        );
+
         vm.stopPrank();
     }
 
