@@ -497,6 +497,31 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
         );
     }
 
+    function tokenToExchangeInputSwap(
+        uint256 _tokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _minTokenToBuy,
+        uint256 _deadline,
+        address _exchangeAddr
+    ) external nonReentrant returns (uint256) {
+        return _tokenToTokenInput(
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, msg.sender, _exchangeAddr
+        );
+    }
+
+    function tokenToExchangeInputTransfer(
+        uint256 _tokenToSell,
+        uint256 _minEthToBuy,
+        uint256 _minTokenToBuy,
+        uint256 _deadline,
+        address _recipient,
+        address _exchangeAddr
+    ) external nonReentrant returns (uint256) {
+        return _tokenToTokenInput(
+            _tokenToSell, _minEthToBuy, _minTokenToBuy, _deadline, msg.sender, _recipient, _exchangeAddr
+        );
+    }
+
     function tokenToTokenOutputSwap(
         uint256 _tokenBToBuy,
         uint256 _maxTokenAToSell,
@@ -516,6 +541,25 @@ contract UniswapV1Exchange is ERC20, ReentrancyGuard {
     ) public nonReentrant returns (uint256) {
         address exchangeAddr = i_factory.getExchangeAddress(_tokenAddr);
         return _tokenToTokenOutput(_tokenBToBuy, _maxTokenAToSell, _deadline, msg.sender, _recipient, exchangeAddr);
+    }
+
+    function tokenToExchangeOutputSwap(
+        uint256 _tokenBToBuy,
+        uint256 _maxTokenAToSell,
+        uint256 _deadline,
+        address _exchangeAddr
+    ) external nonReentrant returns (uint256) {
+        return _tokenToTokenOutput(_tokenBToBuy, _maxTokenAToSell, _deadline, msg.sender, msg.sender, _exchangeAddr);
+    }
+
+    function tokenToExchangeOutputTransfer(
+        uint256 _tokenBToBuy,
+        uint256 _maxTokenAToSell,
+        uint256 _deadline,
+        address _recipient,
+        address _exchangeAddr
+    ) public nonReentrant returns (uint256) {
+        return _tokenToTokenOutput(_tokenBToBuy, _maxTokenAToSell, _deadline, msg.sender, _recipient, _exchangeAddr);
     }
 
     function addLiquidity(uint256 _minLiquidity, uint256 _maxTokens, uint256 _deadline)

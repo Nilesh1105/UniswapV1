@@ -732,4 +732,249 @@ contract TokenToTokenTest is Test {
         assertEq(bobTokenAReserveAfter, bobTokenAReserveBefore);
         assertEq(bobTokenBReserveAfter, bobTokenBReserveBefore + tokenBToBuy);
     }
+
+    ////////////////////////////////////////
+    //tokenToExchangeInputSwap            //
+    ////////////////////////////////////////
+    function test__tokenToExchangeInputSwapExecutedSuccessfully()
+        public
+        fundExchangeA(100 ether, 200000 ether)
+        fundExchangeB(120 ether, 240 ether)
+        fundAlice(20 ether, 50000 ether, 50 ether)
+    {
+        uint256 exchangeAEthReserveBefore = address(exchangeA).balance;
+        uint256 exchangeBEthReserveBefore = address(exchangeB).balance;
+        uint256 aliceEthReserveBefore = address(alice).balance;
+        uint256 exchangeATokenReserveBefore = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBTokenReserveBefore = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceTokenAReserveBefore = tokenA.balanceOf(address(alice));
+        uint256 aliceTokenBReserveBefore = tokenB.balanceOf(address(alice));
+
+        assertEq(exchangeAEthReserveBefore, 100 ether);
+        assertEq(exchangeBEthReserveBefore, 120 ether);
+        assertEq(aliceEthReserveBefore, 20 ether);
+        assertEq(exchangeATokenReserveBefore, 200000 ether);
+        assertEq(exchangeBTokenReserveBefore, 240 ether);
+        assertEq(aliceTokenAReserveBefore, 50000 ether);
+        assertEq(aliceTokenBReserveBefore, 50 ether);
+
+        uint256 tokenAToSell = 3000 ether;
+        uint256 minEthToBuy = 1 ether;
+        uint256 minTokenBToBuy = 1 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 expectedEthBought =
+            exchangeA.getInputPriceExposed(tokenAToSell, exchangeATokenReserveBefore, exchangeAEthReserveBefore);
+
+        vm.startPrank(alice);
+        tokenA.approve(address(exchangeA), tokenAToSell);
+        uint256 tokenBought =
+            exchangeA.tokenToExchangeInputSwap(tokenAToSell, minEthToBuy, minTokenBToBuy, deadline, address(exchangeB));
+        vm.stopPrank();
+
+        uint256 exchangeAEthReserveAfter = address(exchangeA).balance;
+        uint256 exchangeBEthReserveAfter = address(exchangeB).balance;
+        uint256 aliceEthReserveAfter = address(alice).balance;
+        uint256 exchangeATokenReserveAfter = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBTokenReserveAfter = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceTokenAReserveAfter = tokenA.balanceOf(address(alice));
+        uint256 aliceTokenBReserveAfter = tokenB.balanceOf(address(alice));
+
+        assertEq(exchangeAEthReserveAfter, exchangeAEthReserveBefore - expectedEthBought);
+        assertEq(exchangeBEthReserveAfter, exchangeBEthReserveBefore + expectedEthBought);
+        assertEq(aliceEthReserveAfter, aliceEthReserveBefore);
+        assertEq(exchangeATokenReserveAfter, exchangeATokenReserveBefore + tokenAToSell);
+        assertEq(exchangeBTokenReserveAfter, exchangeBTokenReserveBefore - tokenBought);
+        assertEq(aliceTokenAReserveAfter, aliceTokenAReserveBefore - tokenAToSell);
+        assertEq(aliceTokenBReserveAfter, aliceTokenBReserveBefore + tokenBought);
+    }
+
+    ////////////////////////////////////////
+    //tokenToExchangeInputTransfer        //
+    ////////////////////////////////////////
+    function test__tokenToExchangeInputTransferExecutedSuccessfully()
+        public
+        fundExchangeA(150 ether, 300000 ether)
+        fundExchangeB(100 ether, 200 ether)
+        fundAlice(20 ether, 50000 ether, 50 ether)
+    {
+        uint256 exchangeAEthReserveBefore = address(exchangeA).balance;
+        uint256 exchangeBEthReserveBefore = address(exchangeB).balance;
+        uint256 aliceEthReserveBefore = address(alice).balance;
+        uint256 bobEthReserveBefore = address(bob).balance;
+        uint256 exchangeATokenReserveBefore = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBTokenReserveBefore = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceTokenAReserveBefore = tokenA.balanceOf(address(alice));
+        uint256 aliceTokenBReserveBefore = tokenB.balanceOf(address(alice));
+        uint256 bobTokenAReserveBefore = tokenA.balanceOf(address(bob));
+        uint256 bobTokenBReserveBefore = tokenB.balanceOf(address(bob));
+
+        assertEq(exchangeAEthReserveBefore, 150 ether);
+        assertEq(exchangeBEthReserveBefore, 100 ether);
+        assertEq(aliceEthReserveBefore, 20 ether);
+        assertEq(bobEthReserveBefore, 0);
+        assertEq(exchangeATokenReserveBefore, 300000 ether);
+        assertEq(exchangeBTokenReserveBefore, 200 ether);
+        assertEq(aliceTokenAReserveBefore, 50000 ether);
+        assertEq(aliceTokenBReserveBefore, 50 ether);
+        assertEq(bobTokenAReserveBefore, 0);
+        assertEq(bobTokenBReserveBefore, 0);
+
+        uint256 tokenAToSell = 3000 ether;
+        uint256 minEthToBuy = 1 ether;
+        uint256 minTokenBToBuy = 1 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 expectedEthBought =
+            exchangeA.getInputPriceExposed(tokenAToSell, exchangeATokenReserveBefore, exchangeAEthReserveBefore);
+
+        vm.startPrank(alice);
+        tokenA.approve(address(exchangeA), tokenAToSell);
+        uint256 tokenBought = exchangeA.tokenToExchangeInputTransfer(
+            tokenAToSell, minEthToBuy, minTokenBToBuy, deadline, bob, address(exchangeB)
+        );
+        vm.stopPrank();
+
+        uint256 exchangeAEthReserveAfter = address(exchangeA).balance;
+        uint256 exchangeBEthReserveAfter = address(exchangeB).balance;
+        uint256 aliceEthReserveAfter = address(alice).balance;
+        uint256 bobEthReserveAfter = address(bob).balance;
+        uint256 exchangeATokenReserveAfter = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBTokenReserveAfter = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceTokenAReserveAfter = tokenA.balanceOf(address(alice));
+        uint256 aliceTokenBReserveAfter = tokenB.balanceOf(address(alice));
+        uint256 bobTokenAReserveAfter = tokenA.balanceOf(address(bob));
+        uint256 bobTokenBReserveAfter = tokenB.balanceOf(address(bob));
+
+        assertEq(exchangeAEthReserveAfter, exchangeAEthReserveBefore - expectedEthBought);
+        assertEq(exchangeBEthReserveAfter, exchangeBEthReserveBefore + expectedEthBought);
+        assertEq(aliceEthReserveAfter, aliceEthReserveBefore);
+        assertEq(bobEthReserveAfter, bobEthReserveBefore);
+        assertEq(exchangeATokenReserveAfter, exchangeATokenReserveBefore + tokenAToSell);
+        assertEq(exchangeBTokenReserveAfter, exchangeBTokenReserveBefore - tokenBought);
+        assertEq(aliceTokenAReserveAfter, aliceTokenAReserveBefore - tokenAToSell);
+        assertEq(aliceTokenBReserveAfter, aliceTokenBReserveBefore);
+        assertEq(bobTokenAReserveAfter, bobTokenAReserveBefore);
+        assertEq(bobTokenBReserveAfter, bobTokenBReserveBefore + tokenBought);
+    }
+
+    ////////////////////////////////////////
+    //tokenToExchangeOutputSwap           //
+    ////////////////////////////////////////
+    function test__tokenToExchangeOutputSwapExecutedSuccessfully()
+        public
+        fundExchangeA(45000 ether, 67500000 ether)
+        fundExchangeB(3750 ether, 10000 ether)
+        fundAlice(30 ether, 70000 ether, 10 ether)
+    {
+        uint256 tokenBToBuy = 3 ether;
+        uint256 maxTokenAToSell = 13000 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 ethForTransaction = exchangeB.getEthToTokenOutputPrice(tokenBToBuy);
+        uint256 actualTokenASold = exchangeA.getTokenToEthOutputPrice(ethForTransaction);
+
+        uint256 exchangeAEthReserveBefore = address(exchangeA).balance;
+        uint256 exchangeATokenReserveBefore = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBEthReserveBefore = address(exchangeB).balance;
+        uint256 exchangeBTokenReserveBefore = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceEthReserveBefore = alice.balance;
+        uint256 aliceTokenAReserveBefore = tokenA.balanceOf(alice);
+        uint256 aliceTokenBReserveBefore = tokenB.balanceOf(alice);
+
+        assertEq(exchangeAEthReserveBefore, 45000 ether);
+        assertEq(exchangeATokenReserveBefore, 67500000 ether);
+        assertEq(exchangeBEthReserveBefore, 3750 ether);
+        assertEq(exchangeBTokenReserveBefore, 10000 ether);
+        assertEq(aliceEthReserveBefore, 30 ether);
+        assertEq(aliceTokenAReserveBefore, 70000 ether);
+        assertEq(aliceTokenBReserveBefore, 10 ether);
+
+        vm.startPrank(alice);
+        tokenA.approve(address(exchangeA), maxTokenAToSell);
+        exchangeA.tokenToExchangeOutputSwap(tokenBToBuy, maxTokenAToSell, deadline, address(exchangeB));
+        vm.stopPrank();
+
+        uint256 exchangeAEthReserveAfter = address(exchangeA).balance;
+        uint256 exchangeATokenReserveAfter = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBEthReserveAfter = address(exchangeB).balance;
+        uint256 exchangeBTokenReserveAfter = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceEthReserveAfter = alice.balance;
+        uint256 aliceTokenAReserveAfter = tokenA.balanceOf(alice);
+        uint256 aliceTokenBReserveAfter = tokenB.balanceOf(alice);
+
+        assertEq(exchangeAEthReserveAfter, exchangeAEthReserveBefore - ethForTransaction);
+        assertEq(exchangeATokenReserveAfter, exchangeATokenReserveBefore + actualTokenASold);
+        assertEq(exchangeBEthReserveAfter, exchangeBEthReserveBefore + ethForTransaction);
+        assertEq(exchangeBTokenReserveAfter, exchangeBTokenReserveBefore - tokenBToBuy);
+        assertEq(aliceEthReserveAfter, aliceEthReserveBefore);
+        assertEq(aliceTokenAReserveAfter, aliceTokenAReserveBefore - actualTokenASold);
+        assertEq(aliceTokenBReserveAfter, aliceTokenBReserveBefore + tokenBToBuy);
+    }
+
+    ////////////////////////////////////////
+    //tokenToExchangeOutputTransfer       //
+    ////////////////////////////////////////
+    function test__tokenToExchangeOutputTransferExecutedSuccessfully()
+        public
+        fundExchangeA(45000 ether, 67500000 ether)
+        fundExchangeB(3750 ether, 10000 ether)
+        fundAlice(30 ether, 70000 ether, 10 ether)
+    {
+        uint256 tokenBToBuy = 3 ether;
+        uint256 maxTokenAToSell = 13000 ether;
+        uint256 deadline = block.timestamp;
+
+        uint256 ethForTransaction = exchangeB.getEthToTokenOutputPrice(tokenBToBuy);
+        uint256 actualTokenASold = exchangeA.getTokenToEthOutputPrice(ethForTransaction);
+
+        uint256 exchangeAEthReserveBefore = address(exchangeA).balance;
+        uint256 exchangeATokenReserveBefore = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBEthReserveBefore = address(exchangeB).balance;
+        uint256 exchangeBTokenReserveBefore = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceEthReserveBefore = alice.balance;
+        uint256 aliceTokenAReserveBefore = tokenA.balanceOf(alice);
+        uint256 aliceTokenBReserveBefore = tokenB.balanceOf(alice);
+        uint256 bobEthReserveBefore = bob.balance;
+        uint256 bobTokenAReserveBefore = tokenA.balanceOf(bob);
+        uint256 bobTokenBReserveBefore = tokenB.balanceOf(bob);
+
+        assertEq(exchangeAEthReserveBefore, 45000 ether);
+        assertEq(exchangeATokenReserveBefore, 67500000 ether);
+        assertEq(exchangeBEthReserveBefore, 3750 ether);
+        assertEq(exchangeBTokenReserveBefore, 10000 ether);
+        assertEq(aliceEthReserveBefore, 30 ether);
+        assertEq(aliceTokenAReserveBefore, 70000 ether);
+        assertEq(aliceTokenBReserveBefore, 10 ether);
+        assertEq(bobEthReserveBefore, 0);
+        assertEq(bobTokenAReserveBefore, 0);
+        assertEq(bobTokenBReserveBefore, 0);
+
+        vm.startPrank(alice);
+        tokenA.approve(address(exchangeA), maxTokenAToSell);
+        exchangeA.tokenToExchangeOutputTransfer(tokenBToBuy, maxTokenAToSell, deadline, bob, address(exchangeB));
+        vm.stopPrank();
+
+        uint256 exchangeAEthReserveAfter = address(exchangeA).balance;
+        uint256 exchangeATokenReserveAfter = tokenA.balanceOf(address(exchangeA));
+        uint256 exchangeBEthReserveAfter = address(exchangeB).balance;
+        uint256 exchangeBTokenReserveAfter = tokenB.balanceOf(address(exchangeB));
+        uint256 aliceEthReserveAfter = alice.balance;
+        uint256 aliceTokenAReserveAfter = tokenA.balanceOf(alice);
+        uint256 aliceTokenBReserveAfter = tokenB.balanceOf(alice);
+        uint256 bobEthReserveAfter = bob.balance;
+        uint256 bobTokenAReserveAfter = tokenA.balanceOf(bob);
+        uint256 bobTokenBReserveAfter = tokenB.balanceOf(bob);
+
+        assertEq(exchangeAEthReserveAfter, exchangeAEthReserveBefore - ethForTransaction);
+        assertEq(exchangeATokenReserveAfter, exchangeATokenReserveBefore + actualTokenASold);
+        assertEq(exchangeBEthReserveAfter, exchangeBEthReserveBefore + ethForTransaction);
+        assertEq(exchangeBTokenReserveAfter, exchangeBTokenReserveBefore - tokenBToBuy);
+        assertEq(aliceEthReserveAfter, aliceEthReserveBefore);
+        assertEq(aliceTokenAReserveAfter, aliceTokenAReserveBefore - actualTokenASold);
+        assertEq(aliceTokenBReserveAfter, aliceTokenBReserveBefore);
+        assertEq(bobEthReserveAfter, bobEthReserveBefore);
+        assertEq(bobTokenAReserveAfter, bobTokenAReserveBefore);
+        assertEq(bobTokenBReserveAfter, bobTokenBReserveBefore + tokenBToBuy);
+    }
 }
