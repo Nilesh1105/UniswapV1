@@ -13,17 +13,6 @@ contract FactoryIntegrationTest is BaseIntegrationTest {
         assertEq(factory.getExchangeAddress(address(tokenA)), address(exchangeA));
         assertEq(factory.getTokenAddress(address(exchangeA)), address(tokenA));
         assertEq(factory.getIdToToken(0), address(tokenA));
-    }
-
-    function test__factoryCreatedMultipleExchangeEccuretely() public {
-        ERC20Mock tokenB = new ERC20Mock();
-        UniswapV1Exchange exchangeB;
-
-        exchangeB = UniswapV1Exchange(factory.createExchange(address(tokenB), "UNI-LP-TOKEN-B", "LPB"));
-
-        assertEq(factory.getExchangeAddress(address(tokenA)), address(exchangeA));
-        assertEq(factory.getTokenAddress(address(exchangeA)), address(tokenA));
-        assertEq(factory.getIdToToken(0), address(tokenA));
 
         assertEq(factory.getExchangeAddress(address(tokenB)), address(exchangeB));
         assertEq(factory.getTokenAddress(address(exchangeB)), address(tokenB));
